@@ -19,7 +19,7 @@
 
 ## 【内部素材溯源】
 
-实际读取了当前工作树 README、Issue 正文/当时空评论、主目录 `/Users/zhoujun/AGENTS.md` 和本地 `/Users/zhoujun/.agents/skills/history-lesson-design-loop/SKILL.md`。当前工作树仅 README，未发现仓库 AGENTS.md；祖先规则已读取，主目录 AGENTS 的内容与对话中称谓/发言归属规则一致。具体检索范围与定位见 sources.md 的 I01–I04。
+实际读取了当前工作树 README、Issue 正文/当时空评论、主目录 `/Users/zhoujun/AGENTS.md` 和本地 `/Users/zhoujun/.agents/skills/history-lesson-design-loop/SKILL.md`。初始工作树仅 README，未发现仓库 AGENTS.md；祖先规则已读取，主目录 AGENTS 的内容与对话中称谓/发言归属规则一致。具体检索范围与定位见 sources.md 的 I01–I04。
 
 教学技能 I02 补充目标—任务—评价闭环与“结论须受证据约束”的方法；文件说明其来自用户经验编译，但本次没有回查原始课堂或录音，不能当成效果研究。未复制该技能全文，也未采用其中未经本次核实的历史事实示例。
 
@@ -73,4 +73,4 @@
 
 本地分支交付；无 push main、force push、合并、PR 或 Issue 关闭操作。提交 SHA 由最终 worker_done 消息提供；提交本身包含本报告，不在报告内循环写入自身 SHA。
 
-Issue 审计评论：待发布；必须收到真实成功结果后再登记链接，失败时报告阻塞，不能以本地报告代替发布证明。
+Issue 审计评论：已发布并通过读取评论确认，评论 ID `7029562938`；[查看《自检与溯源审计报告》](https://github.com/netbaby7503/report_paper-/issues/2#issuecomment-7029562938)。正文对应首个文档提交 `8697742fb9478979120208aae5af122c6a050321`，本段是随后登记的发布回执。
