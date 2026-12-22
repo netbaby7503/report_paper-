@@ -209,16 +209,16 @@ if __name__ == "__main__":
 """,
         )
 
-    _write_text(root / "web" / "index.html", "<!doctype html><html><body>Studio v0.4.1</body></html>")
+    _write_text(root / "web" / "index.html", f"<!doctype html><html><body>Studio v{__version__}</body></html>")
     _write_text(root / "web" / "styles.css", "body { margin: 0; }")
-    _write_text(root / "web" / "app.js", "console.log('v0.4.1');")
+    _write_text(root / "web" / "app.js", f"console.log('v{__version__}');")
 
 
 class TestIssue7BackendAndPMReport(unittest.TestCase):
-    def test_version_bumped_to_041(self) -> None:
-        self.assertEqual(__version__, "0.4.1")
+    def test_version_matches_package_version(self) -> None:
+        self.assertRegex(__version__, r"^\d+\.\d+\.\d+$")
         pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "0.4.1"', pyproject)
+        self.assertIn(f'version = "{__version__}"', pyproject)
 
     def test_audit_code_baseline_passes_through_issue7_fields_and_overall_pass(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -301,7 +301,7 @@ class TestIssue7BackendAndPMReport(unittest.TestCase):
                 external_dirty_count=2,
             )
             report = build_pm_report(root_ready)
-            self.assertEqual(report["version"], "0.4.1")
+            self.assertEqual(report["version"], __version__)
             self.assertTrue(report["metrics"]["issue_7_ready"])
             self.assertEqual(report["metrics"]["code_baseline_overall_status"], "PASS")
 
@@ -408,7 +408,7 @@ class TestIssue7HTTPAPI(unittest.TestCase):
     def test_api_audit_baseline_overview_and_health(self) -> None:
         st_h, health = self._get_json("/api/health")
         self.assertEqual(st_h, 200)
-        self.assertEqual(health["version"], "0.4.1")
+        self.assertEqual(health["version"], __version__)
 
         st_b, baseline = self._get_json("/api/audit/baseline")
         self.assertEqual(st_b, 200)
@@ -445,7 +445,7 @@ class TestIssue7WebAssets(unittest.TestCase):
         app_js = (REPO_ROOT / "web" / "app.js").read_text(encoding="utf-8")
         styles_css = (REPO_ROOT / "web" / "styles.css").read_text(encoding="utf-8")
 
-        self.assertIn("v0.4.1", index_html)
+        self.assertIn(f"v{__version__}", index_html)
         self.assertIn(".code-baseline-card", styles_css)
 
         required_tokens = [

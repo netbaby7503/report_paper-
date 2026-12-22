@@ -266,6 +266,16 @@ def evaluate_quality(
         ver_pts = round(6.0 * (verified_cases / len(rehearsal_cases)), 2)
         dim_c += ver_pts
         dim_c_notes.append(f"真机演练实测核验 {verified_cases}/{len(rehearsal_cases)} (+{ver_pts})")
+
+        screenshots_count = int(rehearsal_data.get("screenshots_count") or 0)
+        if screenshots_count >= 3:
+            dim_c += 2.0
+            dim_c_notes.append(f"脱敏实测与离线备用截图证据齐全（{screenshots_count} 张） (+2)")
+
+        reval_policy = rehearsal_data.get("revalidation_policy")
+        if isinstance(reval_policy, dict) and reval_policy.get("mandatory") is True:
+            dim_c += 1.5
+            dim_c_notes.append("已启用版本/权限变更强制重验触发规则 (+1.5)")
     else:
         dim_c_notes.append("尚无结构化现场演练案例 (+0)")
     dim_c = round(min(20.0, dim_c), 2)

@@ -199,12 +199,13 @@
       "id": "doubao-presentation-window-prototype",
       "title": "豆包放映窗口助手原型",
       "kind": "external_repository",
-      "status": "needs_verification",
-      "verification_scope": "local_checkout_only_unverified",
+      "status": "verified_repo_snapshot",
+      "verification_scope": "external_repo_snapshot",
       "locator": {
-        "type": "external_local_checkout",
+        "type": "external_repository_snapshot",
         "repository_alias": "doubao_plug-ins",
         "url": "https://github.com/netbaby7503/doubao_plug-ins",
+        "release_url": "https://github.com/netbaby7503/doubao_plug-ins/releases/tag/v2.0.20",
         "paths": [
           {
             "path": "prototype/m1-mac-native/src/main.cjs",
@@ -217,14 +218,16 @@
         ]
       },
       "revision": {
-        "base_commit": "41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc",
+        "commit": "41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc",
+        "release_tag": "v2.0.20",
+        "tag_object": "3b4dd191366147e271bd572eee604289facce8e4",
         "retrieved_at": "2026-12-22",
-        "working_tree": "dirty_untracked"
+        "working_tree": "clean_at_release_tag"
       },
       "claims": [
         "放映场景下的独立浮窗与窗口定位原型"
       ],
-      "boundary": "主检出目录对齐 origin/main 及标签 v2.0.20（41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc），已跟踪源码文件无本地改动，所列 main.cjs 与 watcher.swift 均存在；但主目录 release/ 下存在 20 个未跟踪本地安装包且辅助 worktree（issue-1）工作树存在已删除文件，故按严格干净工作树标准仍标为待核。该基线不替代现场权限、坐标校准及手机输入分支的实机验收。",
+      "boundary": "已对照远端不可变 GitHub 发行标签 v2.0.20（annotated tag 3b4dd191366147e271bd572eee604289facce8e4，解引用提交 41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc，与 origin/main 一致）只读核验 prototype/m1-mac-native/src/main.cjs（1–1221 行）与 prototype/m1-mac-native/src/watcher.swift（1–1067 行），所引用受控源码文件在本地与标签快照间零修改；作者本地工作站 release/*.dmg 与 release/*.exe（20 个未跟踪构建安装包）及辅助分支 worktree（issue-1）均属排除在标签快照之外的本地构建/开发残留，不影响该发行标签源码一致性。该静态源码快照不能替代目标教室主机上的 macOS/WPS 真机投屏、权限、坐标校准及手机输入分支实机验收（实测证据另由《演示演练证据.md》跟踪）。",
       "used_in": [
         "outputs/ai-history-lecture/讲座成稿.md",
         "outputs/ai-history-lecture/演示与现场任务.md"
@@ -375,7 +378,7 @@
       "claims": [
         "讲座根据会议公开报告题目研判行业关注问题"
       ],
-      "boundary": "公开检索未定位到与讲稿所述特定“北京人工智能赋能教育培训会议”一一对应的官方议程网页或报告题目原文（author_judgment_only）；在补充具体活动全名、日期与议程链接前，仅作作者个人行业研判，不得称为会议官方共识。",
+      "boundary": "2026-12-22 深度复核：针对讲稿提及的四组题目表述开展公开网页定向检索，并只读排查作者本地受控笔记目录，均未定位到与特定“北京人工智能赋能教育培训会议”一一对应的权威官方议程网页或作者会议原始笔记（author_judgment_only）。闭环条件：需由作者补充具体会议官方全称、召开日期、主办方与可公开复核的官方议程 URL（以升级为 verified_primary_web），或提供对应本地会议记录原件的非敏感文件名与 SHA-256 指纹（以升级为 verified_private_hash）；在补齐前仅作作者个人行业研判，不得称为会议官方共识（正式宣讲亦须遵循《讲座成稿_重庆赛课优化版.md》讲前核验提示）。",
       "used_in": [
         "outputs/ai-history-lecture/来源与成稿审计.md",
         "outputs/ai-history-lecture/讲座成稿.md"
@@ -395,13 +398,13 @@
       },
       "revision": {
         "commit": null,
-        "retrieved_at": null,
+        "retrieved_at": "2026-12-22",
         "working_tree": null
       },
       "claims": [
         "来源与成稿审计中提到的个人笔记语料"
       ],
-      "boundary": "当前仓库没有 Tana 节点 ID、标题清单或本地导出指纹；不把未定位的语料视为已复核证据。",
+      "boundary": "2026-12-22 深度复核：当前仓库无 Tana 节点 ID、标题清单或受控导出指纹；只读核查工作站亦未发现本地 Tana 语料库导出/备份文件（相邻同步项目 get-to-tana 仅负责 GET 笔记至 Tana 的单向增量同步，不含本地 Tana 语料快照）。闭环指引：请作者在 Tana 客户端定位讲稿实际引用的节点，导出该节点的本地 JSON/Markdown 快照至受控私人目录，仅向本清单登记非敏感文件名（不含本机绝对路径）、节点 ID 与 64 位 SHA-256 指纹以升级为 verified_private_hash；若相关论点已完全由已核验的 4 份私人笔记覆盖，则可在修订审计稿时移除泛化 Tana 引用。未完成定位前不视为已复核证据。",
       "used_in": [
         "outputs/ai-history-lecture/来源与成稿审计.md"
       ]

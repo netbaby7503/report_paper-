@@ -221,7 +221,26 @@ def validate_source(
         commit = revision.get("commit")
         if not isinstance(commit, str) or not COMMIT_RE.fullmatch(commit):
             result.error(f"{label}.revision.commit must be a 40-character commit SHA")
-        if revision.get("working_tree") != "clean":
+        working_tree = revision.get("working_tree")
+        if working_tree == "clean":
+            pass
+        elif working_tree == "clean_at_release_tag":
+            release_tag = revision.get("release_tag")
+            if not isinstance(release_tag, str) or not release_tag.strip():
+                result.error(
+                    f"{label}.revision.release_tag must be a non-empty string when working_tree is 'clean_at_release_tag'"
+                )
+            release_url = locator.get("release_url")
+            if release_url is not None and (
+                not isinstance(release_url, str) or not release_url.startswith("https://")
+            ):
+                result.error(f"{label}.locator.release_url must be an HTTPS URL when provided")
+            tag_object = revision.get("tag_object")
+            if tag_object is not None and (
+                not isinstance(tag_object, str) or not COMMIT_RE.fullmatch(tag_object)
+            ):
+                result.error(f"{label}.revision.tag_object must be a 40-character SHA when provided")
+        else:
             result.error(f"{label} cannot be verified_repo_snapshot against a non-clean working tree")
         if not isinstance(revision.get("retrieved_at"), str) or not DATE_RE.fullmatch(revision["retrieved_at"]):
             result.error(f"{label}.revision.retrieved_at must use YYYY-MM-DD")

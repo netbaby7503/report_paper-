@@ -65,6 +65,10 @@ MIME_OVERRIDES: dict[str, str] = {
     ".md": "text/markdown; charset=utf-8",
 }
 
+FALLBACK_ALLOWED_EXTENSIONS: frozenset[str] = frozenset(
+    {".html", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".json", ".css", ".js"}
+)
+
 FALLBACK_INDEX_HTML = """<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -561,6 +565,9 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         if any(part == ".." for part in parts):
             self._send_json({"error": "Path traversal is not allowed"}, status=HTTPStatus.FORBIDDEN)
             return
+        if any(part.startswith(".") for part in parts):
+            self._send_json({"error": "Hidden fallback paths are not allowed"}, status=HTTPStatus.BAD_REQUEST)
+            return
 
         fallback_dir = (
             self.server.repo_root / "outputs" / "ai-history-lecture" / "offline-fallback"
@@ -592,6 +599,13 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             return
 
         suffix = candidate.suffix.lower()
+        if suffix not in FALLBACK_ALLOWED_EXTENSIONS:
+            self._send_json(
+                {"error": f"Disallowed fallback file extension: {suffix or '(none)'}"},
+                status=HTTPStatus.BAD_REQUEST,
+            )
+            return
+
         content_type = MIME_OVERRIDES.get(suffix)
         if not content_type:
             guessed, _ = mimetypes.guess_type(str(candidate))

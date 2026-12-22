@@ -59,13 +59,13 @@ class TestCheckSources(unittest.TestCase):
         self.assertTrue(summary["ok"], f"Unexpected errors: {summary['error_items']}")
         self.assertEqual(summary["errors"], 0)
         self.assertEqual(summary["total"], 13)
-        self.assertEqual(summary["verified"], 10)
-        self.assertEqual(summary["pending"], 3)
+        self.assertEqual(summary["verified"], 11)
+        self.assertEqual(summary["pending"], 2)
         self.assertEqual(summary["by_status"]["verified_primary_web"], 3)
         self.assertEqual(summary["by_status"]["verified_bibliographic"], 1)
-        self.assertEqual(summary["by_status"]["verified_repo_snapshot"], 2)
+        self.assertEqual(summary["by_status"]["verified_repo_snapshot"], 3)
         self.assertEqual(summary["by_status"]["verified_private_hash"], 4)
-        self.assertEqual(summary["by_status"]["needs_verification"], 3)
+        self.assertEqual(summary["by_status"]["needs_verification"], 2)
 
     def test_cli_json_and_strict_exit_codes(self) -> None:
         stdout_buf = io.StringIO()
@@ -77,8 +77,8 @@ class TestCheckSources(unittest.TestCase):
         payload = json.loads(stdout_buf.getvalue())
         self.assertTrue(payload["ok"])
         self.assertEqual(payload["total"], 13)
-        self.assertEqual(payload["verified"], 10)
-        self.assertEqual(payload["pending"], 3)
+        self.assertEqual(payload["verified"], 11)
+        self.assertEqual(payload["pending"], 2)
         self.assertEqual(payload["errors"], 0)
 
         strict_stdout = io.StringIO()
@@ -271,6 +271,99 @@ class TestCheckSources(unittest.TestCase):
             joined_errors = "\n".join(summary["error_items"])
             self.assertIn("locator.edition", joined_errors)
             self.assertIn("locator.publisher", joined_errors)
+
+    def test_accepts_clean_at_release_tag_repo_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            sources = [
+                {
+                    "id": "tagged-repo",
+                    "title": "Immutable Tagged Repo Snapshot",
+                    "kind": "external_repository",
+                    "status": "verified_repo_snapshot",
+                    "verification_scope": "external_repo_snapshot",
+                    "locator": {
+                        "type": "external_repository_snapshot",
+                        "repository_alias": "demo/tagged",
+                        "url": "https://github.com/example/tagged",
+                        "release_url": "https://github.com/example/tagged/releases/tag/v2.0.20",
+                        "paths": [{"path": "src/main.cjs", "lines": "1-100"}],
+                    },
+                    "revision": {
+                        "commit": "c" * 40,
+                        "release_tag": "v2.0.20",
+                        "tag_object": "d" * 40,
+                        "retrieved_at": "2026-12-22",
+                        "working_tree": "clean_at_release_tag",
+                    },
+                    "claims": ["Immutable tagged source anchor"],
+                    "boundary": "Static release tag snapshot only.",
+                    "used_in": ["doc.md"],
+                }
+            ]
+            manifest, audit = _write_fixture(tmp, sources)
+            summary = check_sources.check_manifest(manifest, audit, repo_root=tmp)
+            self.assertTrue(summary["ok"], summary["error_items"])
+            self.assertEqual(summary["verified"], 1)
+            self.assertEqual(summary["pending"], 0)
+            self.assertEqual(summary["errors"], 0)
+
+    def test_rejects_clean_at_release_tag_without_release_tag_or_url(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            sources = [
+                {
+                    "id": "bad-tagged-repo",
+                    "title": "Missing Release Tag",
+                    "kind": "external_repository",
+                    "status": "verified_repo_snapshot",
+                    "verification_scope": "external_repo_snapshot",
+                    "locator": {
+                        "type": "external_repository_snapshot",
+                        "repository_alias": "demo/tagged",
+                        "url": None,
+                        "paths": [{"path": "src/main.cjs"}],
+                    },
+                    "revision": {
+                        "commit": "c" * 40,
+                        "release_tag": "",
+                        "retrieved_at": "2026-12-22",
+                        "working_tree": "clean_at_release_tag",
+                    },
+                    "claims": ["Claim"],
+                    "boundary": "Boundary",
+                    "used_in": ["doc.md"],
+                },
+                {
+                    "id": "dirty-tracked-repo",
+                    "title": "Dirty Tracked Repo",
+                    "kind": "external_repository",
+                    "status": "verified_repo_snapshot",
+                    "verification_scope": "external_repo_snapshot",
+                    "locator": {
+                        "type": "external_repository_snapshot",
+                        "repository_alias": "demo/dirty",
+                        "url": "https://github.com/example/dirty",
+                        "paths": [{"path": "src/main.cjs"}],
+                    },
+                    "revision": {
+                        "commit": "e" * 40,
+                        "release_tag": "v1.0.0",
+                        "retrieved_at": "2026-12-22",
+                        "working_tree": "dirty_tracked",
+                    },
+                    "claims": ["Claim"],
+                    "boundary": "Boundary",
+                    "used_in": ["doc.md"],
+                },
+            ]
+            manifest, audit = _write_fixture(tmp, sources)
+            summary = check_sources.check_manifest(manifest, audit, repo_root=tmp)
+            self.assertFalse(summary["ok"])
+            joined_errors = "\n".join(summary["error_items"])
+            self.assertIn("HTTPS repository URL", joined_errors)
+            self.assertIn("revision.release_tag", joined_errors)
+            self.assertIn("non-clean working tree", joined_errors)
 
 
 if __name__ == "__main__":

@@ -754,6 +754,186 @@ def _parse_demo_steps(markdown: str) -> dict[str, dict[str, Any]]:
     return extracted
 
 
+def _infer_case_id_from_text(text: str) -> str:
+    lower = text.lower()
+    if "lsflow" in lower or "case1" in lower or "case-1" in lower:
+        return "lsflow"
+    if "wps" in lower or "case2" in lower or "case-2" in lower:
+        return "wps-addin"
+    if "doubao" in lower or "case3" in lower or "case-3" in lower:
+        return "doubao-window"
+    return "general"
+
+
+def _normalize_screenshot_path(raw_path: str, fallback_dir: Path) -> str | None:
+    cleaned = raw_path.strip().replace("\\", "/")
+    if not cleaned:
+        return None
+    for prefix in (
+        "/fallback/",
+        "outputs/ai-history-lecture/offline-fallback/",
+        "offline-fallback/",
+    ):
+        if cleaned.startswith(prefix):
+            cleaned = cleaned[len(prefix) :]
+            break
+    cleaned = cleaned.lstrip("/")
+    if not cleaned:
+        return None
+    parts = [p for p in cleaned.split("/") if p]
+    if any(p == ".." or p.startswith(".") for p in parts):
+        return None
+    rel = "/".join(parts)
+    if "/" not in rel and (fallback_dir / "screenshots" / rel).is_file():
+        rel = f"screenshots/{rel}"
+    try:
+        candidate = (fallback_dir / rel).resolve()
+        if not candidate.is_relative_to(fallback_dir.resolve()):
+            return None
+    except OSError:
+        return None
+    return rel
+
+
+def _normalize_screenshot_entry(
+    raw: dict[str, Any],
+    fallback_dir: Path,
+    default_captured_at: str = "",
+) -> dict[str, Any] | None:
+    raw_path = str(
+        raw.get("path")
+        or raw.get("relative_path")
+        or raw.get("url")
+        or raw.get("filename")
+        or ""
+    ).strip()
+    rel_path = _normalize_screenshot_path(raw_path, fallback_dir)
+    if not rel_path:
+        return None
+
+    candidate = (fallback_dir / rel_path).resolve()
+    available = candidate.is_file()
+    raw_bytes = raw.get("bytes")
+    if isinstance(raw_bytes, int) and not isinstance(raw_bytes, bool) and raw_bytes >= 0:
+        byte_size = raw_bytes
+    elif available:
+        try:
+            byte_size = candidate.stat().st_size
+        except OSError:
+            byte_size = 0
+    else:
+        byte_size = 0
+
+    sid = str(raw.get("id") or Path(rel_path).stem).strip() or Path(rel_path).stem
+    case_id = str(raw.get("case_id") or "").strip() or _infer_case_id_from_text(f"{sid} {rel_path}")
+    title = str(
+        raw.get("title")
+        or raw.get("label")
+        or raw.get("caption")
+        or raw.get("description")
+        or sid
+    ).strip()
+    raw_kind = str(raw.get("kind") or raw.get("type") or "").strip()
+    if not raw_kind:
+        raw_kind = "live" if "live" in f"{sid} {rel_path}".lower() else "offline_fallback"
+    captured_at = str(
+        raw.get("captured_at")
+        or raw.get("timestamp")
+        or default_captured_at
+        or ""
+    ).strip()
+
+    return {
+        "id": sid,
+        "case_id": case_id,
+        "title": title,
+        "path": rel_path,
+        "url": f"/fallback/{rel_path}",
+        "kind": raw_kind,
+        "captured_at": captured_at,
+        "bytes": byte_size,
+        "available": available,
+    }
+
+
+def _normalize_revalidation_policy(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    mandatory = bool(raw.get("mandatory", True))
+    max_days_raw = raw.get("max_validity_days")
+    if max_days_raw is None:
+        max_days_raw = raw.get("validity_days")
+    try:
+        max_validity_days = int(max_days_raw) if max_days_raw is not None else 30
+    except (TypeError, ValueError):
+        max_validity_days = 30
+
+    raw_triggers = raw.get("triggers")
+    triggers: list[Any] = []
+    if isinstance(raw_triggers, list):
+        for item in raw_triggers:
+            if isinstance(item, dict):
+                triggers.append(dict(item))
+            elif isinstance(item, str) and item.strip():
+                triggers.append(item.strip())
+
+    policy: dict[str, Any] = {
+        "mandatory": mandatory,
+        "max_validity_days": max_validity_days,
+        "triggers": triggers,
+    }
+    for extra_key in ("summary", "owner", "policy_version", "notes"):
+        if raw.get(extra_key) is not None:
+            policy[extra_key] = raw[extra_key]
+    return policy
+
+
+def _normalize_environment_snapshot(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        return {}
+    permissions = raw.get("permissions") if isinstance(raw.get("permissions"), dict) else {}
+    apps = raw.get("apps") if isinstance(raw.get("apps"), dict) else {}
+
+    os_name = raw.get("os_name") or raw.get("os") or raw.get("platform") or ""
+    os_version = raw.get("os_version") or raw.get("macos_version") or ""
+
+    acc = raw.get("accessibility_granted")
+    if acc is None and "accessibility" in permissions:
+        acc = permissions.get("accessibility")
+
+    scr = raw.get("screen_recording_granted")
+    if scr is None and "screen_recording" in permissions:
+        scr = permissions.get("screen_recording")
+
+    wps = raw.get("wps_office_detected")
+    if wps is None:
+        wps = raw.get("wps_detected")
+    if wps is None and "wps_office" in apps:
+        wps = apps.get("wps_office")
+
+    snapshot: dict[str, Any] = dict(raw)
+    snapshot["os_name"] = str(os_name).strip() if os_name is not None else ""
+    snapshot["os_version"] = str(os_version).strip() if os_version is not None else ""
+    snapshot["accessibility_granted"] = acc if isinstance(acc, bool) else None
+    snapshot["screen_recording_granted"] = scr if isinstance(scr, bool) else None
+    snapshot["wps_office_detected"] = wps if isinstance(wps, bool) else None
+    return snapshot
+
+
+def _load_rehearsal_evidence(repo_root: Path) -> dict[str, Any]:
+    """Load optional outputs/ai-history-lecture/rehearsal-evidence.json gracefully."""
+    evidence_json_path = (
+        repo_root.resolve() / "outputs" / "ai-history-lecture" / "rehearsal-evidence.json"
+    )
+    if not evidence_json_path.is_file():
+        return {}
+    try:
+        parsed = json.loads(evidence_json_path.read_text(encoding="utf-8"))
+        return parsed if isinstance(parsed, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
 def inspect_offline_fallback(repo_root: Path) -> dict[str, Any]:
     """Inspect `<repo_root>/outputs/ai-history-lecture/offline-fallback/` availability."""
     root = repo_root.resolve()
@@ -763,10 +943,13 @@ def inspect_offline_fallback(repo_root: Path) -> dict[str, Any]:
 
     manifest_exists = manifest_path.is_file()
     manifest_valid = False
+    manifest_data: dict[str, Any] = {}
     if manifest_exists:
         try:
             parsed = json.loads(manifest_path.read_text(encoding="utf-8"))
             manifest_valid = isinstance(parsed, (dict, list))
+            if isinstance(parsed, dict):
+                manifest_data = parsed
         except (OSError, json.JSONDecodeError):
             manifest_valid = False
 
@@ -782,6 +965,23 @@ def inspect_offline_fallback(repo_root: Path) -> dict[str, Any]:
             "available": available,
         }
 
+    default_captured_at = str(manifest_data.get("generated_at") or "").strip()
+    screenshots: list[dict[str, Any]] = []
+    seen_urls: set[str] = set()
+    raw_screenshots = manifest_data.get("screenshots")
+    if isinstance(raw_screenshots, list):
+        for item in raw_screenshots:
+            if not isinstance(item, dict):
+                continue
+            normalized = _normalize_screenshot_entry(
+                item,
+                fallback_dir,
+                default_captured_at=default_captured_at,
+            )
+            if normalized and normalized["url"] not in seen_urls:
+                seen_urls.add(normalized["url"])
+                screenshots.append(normalized)
+
     return {
         "dir_exists": fallback_dir.is_dir(),
         "manifest_exists": manifest_exists,
@@ -791,6 +991,10 @@ def inspect_offline_fallback(repo_root: Path) -> dict[str, Any]:
         "decks_ready": decks_ready,
         "decks_total": len(FALLBACK_CASE_FILES),
         "cases": cases_info,
+        "screenshots": screenshots,
+        "screenshots_count": len(screenshots),
+        "_manifest_revalidation_policy": manifest_data.get("revalidation_policy"),
+        "_manifest_environment_snapshot": manifest_data.get("environment_snapshot"),
     }
 
 
@@ -1134,12 +1338,67 @@ def audit_rehearsal(repo_root: Path) -> dict[str, Any]:
     """Parse rehearsal evidence and live demo scripts into structured case cards."""
     root = repo_root.resolve()
     fallback_info = inspect_offline_fallback(root)
+    manifest_reval_raw = fallback_info.pop("_manifest_revalidation_policy", None)
+    manifest_env_raw = fallback_info.pop("_manifest_environment_snapshot", None)
+
+    evidence_data = _load_rehearsal_evidence(root)
     lecture_dir = root / "outputs" / "ai-history-lecture"
+    fallback_dir = lecture_dir / "offline-fallback"
     evidence_path = lecture_dir / "演示演练证据.md"
     demo_candidates = [
         lecture_dir / "演示与现场任务.md",
         lecture_dir / "演示与现场任务_重庆赛课配套版.md",
     ]
+
+    # Combine manifest screenshots + optional rehearsal-evidence.json screenshots (deduplicated)
+    screenshots: list[dict[str, Any]] = list(fallback_info.get("screenshots") or [])
+    seen_urls: set[str] = {str(s.get("url") or "") for s in screenshots}
+    ev_captured_at = str(
+        evidence_data.get("captured_at") or evidence_data.get("generated_at") or ""
+    ).strip()
+
+    extra_screenshot_sources: list[tuple[str, Any]] = []
+    if isinstance(evidence_data.get("screenshots"), list):
+        for s_item in evidence_data["screenshots"]:
+            extra_screenshot_sources.append(("", s_item))
+    raw_evidence_cases = evidence_data.get("evidence_cases") or evidence_data.get("cases") or []
+    evidence_cases: list[dict[str, Any]] = (
+        [dict(c) for c in raw_evidence_cases if isinstance(c, dict)]
+        if isinstance(raw_evidence_cases, list)
+        else []
+    )
+    for ev_case in evidence_cases:
+        cid_hint = str(ev_case.get("case_id") or ev_case.get("id") or "").strip()
+        if isinstance(ev_case.get("screenshots"), list):
+            for s_item in ev_case["screenshots"]:
+                extra_screenshot_sources.append((cid_hint, s_item))
+
+    for cid_hint, raw_shot in extra_screenshot_sources:
+        if not isinstance(raw_shot, dict):
+            continue
+        shot_copy = dict(raw_shot)
+        if cid_hint and not shot_copy.get("case_id"):
+            shot_copy["case_id"] = cid_hint
+        normalized = _normalize_screenshot_entry(
+            shot_copy,
+            fallback_dir,
+            default_captured_at=ev_captured_at,
+        )
+        if normalized and normalized["url"] not in seen_urls:
+            seen_urls.add(normalized["url"])
+            screenshots.append(normalized)
+
+    fallback_info["screenshots"] = screenshots
+    fallback_info["screenshots_count"] = len(screenshots)
+
+    revalidation_policy = _normalize_revalidation_policy(
+        evidence_data.get("revalidation_policy") or manifest_reval_raw
+    )
+    environment_snapshot = _normalize_environment_snapshot(
+        evidence_data.get("environment_snapshot")
+        or evidence_data.get("environment")
+        or manifest_env_raw
+    )
 
     raw_chunks: list[str] = []
     evidence_md = ""
@@ -1162,7 +1421,16 @@ def audit_rehearsal(repo_root: Path) -> dict[str, Any]:
                     slot["fallback"] = info["fallback"]
 
     if not evidence_md and not demo_steps_map:
-        return {"cases": [], "raw_markdown": "", "offline_fallback": fallback_info}
+        return {
+            "cases": [],
+            "raw_markdown": "",
+            "offline_fallback": fallback_info,
+            "screenshots": screenshots,
+            "screenshots_count": len(screenshots),
+            "revalidation_policy": revalidation_policy,
+            "environment_snapshot": environment_snapshot,
+            "evidence_cases": evidence_cases,
+        }
 
     case_order = [
         ("lsflow", "lsflow.net"),
@@ -1237,6 +1505,11 @@ def audit_rehearsal(repo_root: Path) -> dict[str, Any]:
         "cases": [cases_by_id[cid] for cid, _ in case_order],
         "raw_markdown": "\n\n---\n\n".join(raw_chunks),
         "offline_fallback": fallback_info,
+        "screenshots": screenshots,
+        "screenshots_count": len(screenshots),
+        "revalidation_policy": revalidation_policy,
+        "environment_snapshot": environment_snapshot,
+        "evidence_cases": evidence_cases,
     }
 
 
@@ -1372,8 +1645,14 @@ def build_overview(repo_root: Path) -> dict[str, Any]:
         f"待复核 {sources['pending']} 条，错误 {sources['errors']} 条{overlay_hint}。"
     )
 
+    screenshots_count = int(rehearsal.get("screenshots_count") or 0)
+    reval_policy = rehearsal.get("revalidation_policy")
+    reval_enabled = isinstance(reval_policy, dict) and bool(reval_policy.get("mandatory"))
+    reval_label = "已启用重验规则" if reval_enabled else "待配置重验规则"
     issue_11_note = (
         f"离线备用演示页 {decks_ready}/{decks_total} 已就绪，"
+        f"已采集 {screenshots_count} 张脱敏截图，"
+        f"{reval_label}，"
         f"已登记演练日志 {len(rehearsal_logs)} 条，"
         f"真机+降级双核验 {rehearsal_verified}/{len(rehearsal_cases)} 个场景。"
     )

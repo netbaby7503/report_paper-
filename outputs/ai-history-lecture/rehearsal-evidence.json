@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "issue_number": 11,
+  "updated_at": "2026-12-22",
+  "environment_snapshot": {
+    "os_name": "macOS",
+    "os_version": "27.2.1 (Build 26B131)",
+    "accessibility_granted": true,
+    "screen_recording_granted": true,
+    "wps_office_detected": true,
+    "wps_office_version": "12.1.30324"
+  },
+  "revalidation_policy": {
+    "mandatory": true,
+    "max_validity_days": 30,
+    "triggers": [
+      {
+        "id": "commit_sha_changed",
+        "label": "外部源码版本/Commit SHA 变更",
+        "action": "重新执行同步逻辑测试与离线备用卡核对"
+      },
+      {
+        "id": "os_version_changed",
+        "label": "macOS / Windows 系统版本升级",
+        "action": "重新核验辅助功能与屏幕录制权限"
+      },
+      {
+        "id": "wps_version_changed",
+        "label": "WPS Office 版本或加载项注册变更",
+        "action": "重新实测全屏放映翻页交接与静态回退"
+      },
+      {
+        "id": "tcc_permissions_revoked",
+        "label": "系统屏幕录制/辅助功能权限被撤销",
+        "action": "重新授权并复测豆包浮窗定位与心跳过期隐藏"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1-lsflow-gate",
+      "name": "lsflow.net 备课流程",
+      "pinned_repo": "https://github.com/netbaby7503/lesson-plan-web",
+      "pinned_ref": "origin/main",
+      "pinned_commit": "09c6c407cfa8bef7646983a64073a574cb28aa54",
+      "offline_fallback_path": "lsflow-fallback.html",
+      "offline_fallback_verified": true,
+      "live_or_automated_evidence": "2026-12-22 经隔离 ego-lite TaskSpace（1440×900）核验 https://lsflow.net/ 线上公开入口可正常渲染（已脱敏采集公开登录页，未登录私有账号）；干净工作树 lesson-plan-web-2 已核对 origin/main 提交 09c6c407cfa8bef7646983a64073a574cb28aa54；离线应急卡已实测步骤 0 确认放行→步骤 1 再次锁定并采集截图。真实演示账号端到端录屏与断网计时仍待现场补录。",
+      "hardware_projection_status": "verified_live_public_and_offline_fallback",
+      "screenshots": [
+        "screenshots/case1-lsflow-live.png",
+        "screenshots/case1-lsflow-fallback-gate.png"
+      ],
+      "last_rehearsed_at": "2026-12-22",
+      "operator": "自动化演练代理 (ego-lite + cua-driver 预检)"
+    },
+    {
+      "id": "case-2-wps-addon-handoff",
+      "name": "WPS 互动网页课件加载项",
+      "pinned_repo": "https://github.com/netbaby7503/Plug-ins",
+      "pinned_ref": "v0.3.28",
+      "pinned_commit": "0723982ba5d9266be4d794935c6c709e84e88875",
+      "offline_fallback_path": "wps-addon-fallback.html",
+      "offline_fallback_verified": true,
+      "live_or_automated_evidence": "2026-12-22 在干净标签 v0.3.28（0723982ba5d9266be4d794935c6c709e84e88875）只读执行 node --test test/*.test.js 通过 204/204 项自动化测试；本机已检测到 /Applications/wpsoffice.app（12.1.30324）；离线应急卡经 ego-lite 实测节拍 1→2→3 末态交接至 Slide 2 及一键切换静态备用页并采集截图；真实 WPS 全屏放映+翻页笔硬件录屏仍待现场采集。",
+      "hardware_projection_status": "pending_live_classroom_recording",
+      "screenshots": [
+        "screenshots/case2-wps-fallback-handoff.png",
+        "screenshots/case2-wps-static-backup.png"
+      ],
+      "last_rehearsed_at": "2026-12-22",
+      "operator": "自动化演练代理 (ego-lite + node --test 预检)"
+    },
+    {
+      "id": "case-3-doubao-window-fallback",
+      "name": "豆包放映窗口",
+      "pinned_repo": "https://github.com/netbaby7503/doubao_plug-ins",
+      "pinned_ref": "v2.0.20",
+      "pinned_commit": "41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc",
+      "offline_fallback_path": "doubao-window-fallback.html",
+      "offline_fallback_verified": true,
+      "live_or_automated_evidence": "2026-12-22 在标签 v2.0.20（41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc，prototype/m1-mac-native v1.2.6）只读执行 node --test：94/98 项核心逻辑测试通过（含租约防重放、WPS 心跳过期断连、窗口守护监督与 API 鉴权），另 4 项依赖 jsdom 的用例因本地未安装 devDependencies 报 MODULE_NOT_FOUND；本机 macOS 27.2.1 辅助功能与屏幕录制 TCC 权限均已开启；离线应急卡已实测进入放映定位与心跳过期安全隐藏降级并采集截图；真实 macOS + WPS 全屏投屏原生浮窗录屏仍待现场采集。",
+      "hardware_projection_status": "pending_live_classroom_recording",
+      "screenshots": [
+        "screenshots/case3-doubao-positioned.png",
+        "screenshots/case3-doubao-heartbeat-fallback.png"
+      ],
+      "last_rehearsed_at": "2026-12-22",
+      "operator": "自动化演练代理 (ego-lite + cua-driver + node --test 预检)"
+    }
+  ]
+}

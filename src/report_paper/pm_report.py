@@ -69,6 +69,14 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
 
     decks_ready = int(fallback.get("decks_ready") or 0)
     decks_total = int(fallback.get("decks_total") or 3)
+    screenshots_count = int(rehearsal.get("screenshots_count") or 0)
+    reval_policy = rehearsal.get("revalidation_policy")
+    reval_mandatory = isinstance(reval_policy, dict) and bool(reval_policy.get("mandatory"))
+    reval_triggers_count = (
+        len(reval_policy.get("triggers") or [])
+        if isinstance(reval_policy, dict)
+        else 0
+    )
 
     issue_7_done = (
         baseline.get("primary_baseline_status") == "PASS"
@@ -107,11 +115,22 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
         (
             f"来源溯源台账：已核验 {sources_verified}/{sources_total} 条，"
             f"待复核 {sources_pending} 条，结构错误 {sources_errors} 条"
+            + (
+                "（Issue #9 全量达标）"
+                if (sources_total > 0 and sources_pending == 0 and sources_errors == 0)
+                else ""
+            )
             + (f"（含人工叠加核验 {overlay_verified} 条）。" if overlay_verified > 0 else "。")
         ),
         (
             f"离线应急与演练：离线备用演示页 {decks_ready}/{decks_total} 已就绪，"
-            f"已登记真机演练日志 {len(rehearsal_logs)} 条，"
+            f"已采集脱敏截图 {screenshots_count} 张，"
+            + (
+                f"已启用强制重验触发规则（{reval_triggers_count} 项触发条件），"
+                if reval_mandatory
+                else "重验触发规则待启用，"
+            )
+            + f"已登记真机演练日志 {len(rehearsal_logs)} 条，"
             f"真机+降级双核验 {hardware_verified_cases}/{len(rehearsal_cases)} 个场景。"
         ),
         baseline_what_bullet,
@@ -119,7 +138,8 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
     what_summary = (
         f"工作台已具备 {len(roles)} 角色与 {len(manuscripts)} 份文稿底盘，"
         f"预算 {budget['status']}、来源已核 {sources_verified}/{sources_total}、"
-        f"离线备用演示页 {decks_ready}/{decks_total} 就绪。"
+        f"离线备用演示页 {decks_ready}/{decks_total} 就绪"
+        + (f"（含 {screenshots_count} 张脱敏截图）。" if screenshots_count > 0 else "。")
     )
 
     # ------------------------------------------------------------------
@@ -155,8 +175,14 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
             f"离线备用演示页仅就绪 {decks_ready}/{decks_total} 份，会场断网或权限异常时应急切换仍缺兜底页面。"
         )
     if rehearsal_cases and hardware_verified_cases < len(rehearsal_cases):
+        evidence_prefix = (
+            f"虽已留存 {screenshots_count} 张脱敏截图"
+            + ("并启用版本/权限强制重验触发规则，" if reval_mandatory else "，")
+            if screenshots_count > 0
+            else ""
+        )
         gut_risks.append(
-            f"三大现场演示中仍有 {len(rehearsal_cases) - hardware_verified_cases}/{len(rehearsal_cases)} 个"
+            f"{evidence_prefix}三大现场演示中仍有 {len(rehearsal_cases) - hardware_verified_cases}/{len(rehearsal_cases)} 个"
             "尚未完成真机实录与断网切回闭环登记，切忌临场裸跑。"
         )
     if revision_projects_count > 0:
@@ -270,13 +296,19 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
             }
         )
     elif rehearsal_cases and hardware_verified_cases < len(rehearsal_cases):
+        reval_hint = (
+            "（若源码 SHA / 系统 / WPS / 权限变更须按强制重验规则重新核验）"
+            if reval_mandatory
+            else ""
+        )
         actions.append(
             {
                 "priority": "P1",
                 "issue": "#11",
                 "action": (
+                    f"基于当前已留存的 {screenshots_count} 张脱敏截图，"
                     f"在讲台目标设备完成剩余 {len(rehearsal_cases) - hardware_verified_cases} 个演示场景的真机演练，"
-                    "并在「现场演练与降级」登记 PASS + 离线切换验证日志。"
+                    f"并在「现场演练与降级」登记 PASS + 离线切换验证日志{reval_hint}。"
                 ),
                 "owner": "周老师 / 现场演练",
             }
@@ -341,6 +373,9 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
             "overlay_verified_count": overlay_verified,
             "offline_fallback_ready": decks_ready,
             "offline_fallback_total": decks_total,
+            "rehearsal_screenshots_count": screenshots_count,
+            "revalidation_policy_mandatory": reval_mandatory,
+            "revalidation_triggers_count": reval_triggers_count,
             "rehearsal_logs_count": len(rehearsal_logs),
             "hardware_verified_cases": hardware_verified_cases,
             "rehearsal_cases_total": len(rehearsal_cases),

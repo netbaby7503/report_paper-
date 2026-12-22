@@ -154,6 +154,11 @@
     isSavingSourceNote: false,
     rehearsal: [],
     rehearsalFallback: null,
+    rehearsalScreenshots: [],
+    revalidationPolicy: null,
+    environmentSnapshot: {},
+    evidenceCases: [],
+    activeLightboxShotId: null,
     rehearsalChecks: loadRehearsalChecks(),
     offlineDrillMode: false,
     rehearsalLogs: [],
@@ -972,6 +977,24 @@
     });
   }
 
+  function applyRehearsalPayload(raw) {
+    state.rehearsal = normalizeRehearsal(raw);
+    state.rehearsalFallback = raw?.offline_fallback || null;
+    state.rehearsalScreenshots = Array.isArray(raw?.screenshots) ? raw.screenshots : [];
+    state.revalidationPolicy =
+      raw && typeof raw.revalidation_policy === "object" && raw.revalidation_policy !== null
+        ? raw.revalidation_policy
+        : null;
+    state.environmentSnapshot =
+      raw && typeof raw.environment_snapshot === "object" && raw.environment_snapshot !== null
+        ? raw.environment_snapshot
+        : {};
+    state.evidenceCases = Array.isArray(raw?.evidence_cases) ? raw.evidence_cases : [];
+    if (state.rehearsal.length && !state.rehearsal.some((c) => c.id === state.rehearsalLogForm.case_id)) {
+      state.rehearsalLogForm.case_id = state.rehearsal[0].id;
+    }
+  }
+
   function normalizeRehearsalLogs(raw) {
     const list = Array.isArray(raw)
       ? raw
@@ -1147,11 +1170,7 @@
       state.sourcesData = normalizeSources(results[4].value);
     }
     if (results[5].status === "fulfilled") {
-      state.rehearsal = normalizeRehearsal(results[5].value);
-      state.rehearsalFallback = results[5].value?.offline_fallback || null;
-      if (state.rehearsal.length && !state.rehearsal.some((c) => c.id === state.rehearsalLogForm.case_id)) {
-        state.rehearsalLogForm.case_id = state.rehearsal[0].id;
-      }
+      applyRehearsalPayload(results[5].value);
     }
     if (results[6].status === "fulfilled") {
       state.projects = normalizeProjects(results[6].value);
@@ -1277,13 +1296,14 @@
       state.lastAudit = auditResult;
 
       // Refresh dependent live data in parallel
-      const [ovRes, budRes, srcRes, qualRes, baseRes, pmRes] = await Promise.allSettled([
+      const [ovRes, budRes, srcRes, qualRes, baseRes, pmRes, rehRes] = await Promise.allSettled([
         apiGet("/api/overview"),
         apiGet("/api/audit/budget"),
         apiGet("/api/audit/sources"),
         apiGet("/api/audit/quality"),
         apiGet("/api/audit/baseline"),
         apiGet("/api/pm/report"),
+        apiGet("/api/rehearsal"),
       ]);
       if (ovRes.status === "fulfilled") state.overview = ovRes.value;
       if (budRes.status === "fulfilled") state.budget = normalizeBudget(budRes.value);
@@ -1291,6 +1311,7 @@
       if (qualRes.status === "fulfilled") state.quality = qualRes.value;
       if (baseRes.status === "fulfilled") state.codeBaseline = baseRes.value;
       if (pmRes.status === "fulfilled") state.pmReport = pmRes.value;
+      if (rehRes.status === "fulfilled") applyRehearsalPayload(rehRes.value);
 
       updateSidebarBadges();
       updateAuditPillFromState();
@@ -3182,6 +3203,253 @@
     ];
   }
 
+  function formatScreenshotKind(kindRaw) {
+    const k = String(kindRaw || "").trim().toLowerCase();
+    if (
+      k.includes("live") ||
+      k.includes("public") ||
+      k.includes("实测")
+    ) {
+      return { label: "公开实测", badgeClass: "badge-emerald" };
+    }
+    if (
+      k.includes("offline") ||
+      k.includes("fallback") ||
+      k.includes("static") ||
+      k.includes("离线") ||
+      k.includes("备用")
+    ) {
+      return { label: "离线备用", badgeClass: "badge-amber" };
+    }
+    return { label: kindRaw ? String(kindRaw) : "演练截图", badgeClass: "badge-slate" };
+  }
+
+  function formatBytesCompact(bytesVal) {
+    const n = Number(bytesVal || 0);
+    if (!Number.isFinite(n) || n <= 0) return "—";
+    if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+    return `${Math.max(1, Math.round(n / 1024))} KB`;
+  }
+
+  function renderRevalidationPolicyBanner() {
+    const policy = state.revalidationPolicy;
+    if (!policy) return "";
+
+    const env = state.environmentSnapshot || {};
+    const osLabel = [env.os_name || "macOS", env.os_version || ""].filter(Boolean).join(" ").trim();
+    const permBadge = (label, val) => {
+      if (val === true) return `<span class="badge badge-emerald">${escapeHtml(label)}：已授权</span>`;
+      if (val === false) return `<span class="badge badge-amber">${escapeHtml(label)}：未授权</span>`;
+      return `<span class="badge badge-slate">${escapeHtml(label)}：待核验</span>`;
+    };
+    const wpsBadge =
+      env.wps_office_detected === true
+        ? `<span class="badge badge-emerald">WPS Office：已检测</span>`
+        : env.wps_office_detected === false
+        ? `<span class="badge badge-amber">WPS Office：未检测</span>`
+        : "";
+
+    const defaultTriggers = [
+      { title: "源码 SHA 变更", description: "任意演示组件 HEAD / tag 变化时须重新演练核验。" },
+      { title: "系统升级", description: "macOS / Windows 系统大版本或小版本更新后须复测。" },
+      { title: "WPS 变更", description: "WPS Office 或网页加载项版本升级后须重测翻页交接。" },
+      { title: "权限撤销", description: "辅助功能或屏幕录制授权被重置或撤销后须重验浮窗定位。" },
+    ];
+
+    const rawTriggers = Array.isArray(policy.triggers) && policy.triggers.length
+      ? policy.triggers
+      : defaultTriggers;
+
+    const triggerCards = rawTriggers.map((item, idx) => {
+      if (typeof item === "string") {
+        return {
+          title: item,
+          description: "触发时须重新执行现场演示与离线降级校验。",
+          idx: idx + 1,
+        };
+      }
+      const title =
+        item.title ||
+        item.name ||
+        item.label ||
+        item.trigger ||
+        item.id ||
+        `触发条件 ${idx + 1}`;
+      const desc =
+        item.description ||
+        item.condition ||
+        item.action ||
+        item.detail ||
+        "命中该变更条件时须重新完成演练验证。";
+      return { title: String(title), description: String(desc), idx: idx + 1 };
+    });
+
+    const validityDays = Number(policy.max_validity_days || 30);
+
+    return `
+      <section class="card revalidation-policy-banner" data-testid="revalidation-policy-banner" aria-label="演练版本与权限重验触发规则">
+        <div class="revalidation-policy-head">
+          <div>
+            <div class="section-kicker">REVALIDATION POLICY · ISSUE #11</div>
+            <h2 class="section-title">演练版本与权限重验触发规则</h2>
+            <p class="section-desc">
+              以下任一环境或代码基线发生变化时，既有演练记录自动失效，上台前必须重新核验真机流程与离线降级链路。
+            </p>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="badge ${policy.mandatory ? "badge-accent" : "badge-slate"}">
+              ${policy.mandatory ? "强制重验 · MANDATORY" : "建议重验"}
+            </span>
+            <span class="badge badge-amber mono">最长有效期 ${escapeHtml(String(validityDays))} 天</span>
+          </div>
+        </div>
+
+        <div class="revalidation-env-bar" data-testid="revalidation-env-snapshot">
+          <span class="revalidation-env-label">环境快照</span>
+          <span class="badge badge-slate mono">${escapeHtml(osLabel || "macOS")}</span>
+          ${permBadge("辅助功能", env.accessibility_granted)}
+          ${permBadge("屏幕录制", env.screen_recording_granted)}
+          ${wpsBadge}
+        </div>
+
+        <div class="revalidation-triggers-grid">
+          ${triggerCards
+            .map(
+              (tr) => `
+            <div class="revalidation-trigger-card">
+              <div class="revalidation-trigger-head">
+                <span class="revalidation-trigger-index">${tr.idx}</span>
+                <span>${escapeHtml(tr.title)}</span>
+              </div>
+              <div class="revalidation-trigger-desc">${escapeHtml(tr.description)}</div>
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+      </section>
+    `;
+  }
+
+  function renderRehearsalScreenshotsWall() {
+    const shots = state.rehearsalScreenshots || [];
+    const activeShot = state.activeLightboxShotId
+      ? shots.find((s) => String(s.id) === String(state.activeLightboxShotId))
+      : null;
+
+    const lightboxHtml = activeShot
+      ? (() => {
+          const kindMeta = formatScreenshotKind(activeShot.kind);
+          const safeUrl = String(activeShot.url || "").startsWith("/") ? activeShot.url : "/fallback/index.html";
+          return `
+            <div class="screenshot-lightbox" id="screenshot-lightbox" data-testid="screenshot-lightbox" role="dialog" aria-modal="true" aria-label="演练证据截图预览">
+              <div class="screenshot-lightbox-dialog">
+                <div class="screenshot-lightbox-header">
+                  <div class="screenshot-lightbox-title-wrap">
+                    <span class="badge ${kindMeta.badgeClass}">${escapeHtml(kindMeta.label)}</span>
+                    <h3 class="screenshot-lightbox-title">${escapeHtml(activeShot.title || activeShot.id)}</h3>
+                  </div>
+                  <div class="screenshot-lightbox-actions">
+                    <a
+                      class="btn btn-secondary btn-sm btn-fallback-link"
+                      href="${escapeHtml(safeUrl)}"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      新标签页打开原图 ↗
+                    </a>
+                    <button
+                      type="button"
+                      class="btn btn-primary btn-sm"
+                      id="btn-close-screenshot-lightbox"
+                      data-testid="btn-close-screenshot-lightbox"
+                    >
+                      关闭预览 (ESC)
+                    </button>
+                  </div>
+                </div>
+                <div class="screenshot-lightbox-stage">
+                  <img
+                    class="screenshot-lightbox-img"
+                    src="${escapeHtml(safeUrl)}"
+                    alt="${escapeHtml(activeShot.title || activeShot.id)}"
+                  >
+                </div>
+                <div class="screenshot-lightbox-footer">
+                  <span class="mono">${escapeHtml(safeUrl)}</span>
+                  <span class="mono">
+                    ${activeShot.captured_at ? `采集时间：${escapeHtml(activeShot.captured_at)} · ` : ""}大小：${escapeHtml(formatBytesCompact(activeShot.bytes))}
+                  </span>
+                </div>
+              </div>
+            </div>
+          `;
+        })()
+      : "";
+
+    return `
+      <section class="card rehearsal-screenshots-card" aria-label="脱敏实测与离线备用截图证据墙">
+        <div class="section-header" style="margin-bottom:0;">
+          <div>
+            <div class="section-kicker">SANITIZED EVIDENCE GALLERY · ISSUE #11</div>
+            <h2 class="section-title">脱敏实测与离线备用截图证据墙（${shots.length} 张）</h2>
+            <p class="section-desc">
+              全部截图由本地工作室 <code>/fallback/screenshots/</code> 离线直出，点击任意缩略图可展开大图核对。
+            </p>
+          </div>
+          <span class="badge ${shots.length >= 3 ? "badge-emerald" : "badge-slate"} mono">
+            ${shots.length} 张脱敏证据
+          </span>
+        </div>
+
+        <div class="rehearsal-screenshots-grid" data-testid="rehearsal-screenshots-grid">
+          ${
+            shots.length
+              ? shots
+                  .map((shot) => {
+                    const kindMeta = formatScreenshotKind(shot.kind);
+                    const safeUrl = String(shot.url || "").startsWith("/") ? shot.url : "/fallback/index.html";
+                    return `
+                <button
+                  type="button"
+                  class="screenshot-evidence-card"
+                  data-shot-id="${escapeHtml(String(shot.id || ""))}"
+                  data-testid="rehearsal-screenshot-${escapeHtml(String(shot.id || ""))}"
+                  aria-label="放大查看：${escapeHtml(shot.title || shot.id)}"
+                >
+                  <div class="screenshot-thumb-wrap">
+                    <img
+                      class="screenshot-thumb-img"
+                      src="${escapeHtml(safeUrl)}"
+                      alt="${escapeHtml(shot.title || shot.id)}"
+                      loading="lazy"
+                    >
+                    <span class="screenshot-kind-overlay badge ${kindMeta.badgeClass}">
+                      ${escapeHtml(kindMeta.label)}
+                    </span>
+                  </div>
+                  <div class="screenshot-card-body">
+                    <div class="screenshot-card-title">${escapeHtml(shot.title || shot.id)}</div>
+                    <div class="screenshot-card-meta">
+                      <span class="mono">${escapeHtml(shot.case_id || "rehearsal")}</span>
+                      <span class="mono">${escapeHtml(formatBytesCompact(shot.bytes))}${shot.captured_at ? ` · ${escapeHtml(shot.captured_at)}` : ""}</span>
+                    </div>
+                  </div>
+                </button>
+              `;
+                  })
+                  .join("")
+              : `<div class="empty-state" style="grid-column:1/-1;padding:24px 16px;">
+                  <div class="empty-state-title" style="font-size:15px;">尚未收录脱敏演练截图</div>
+                  <p style="font-size:13px;margin:0;">待在 <code>offline-fallback/manifest.json</code> 或 <code>rehearsal-evidence.json</code> 登记截图后自动呈现。</p>
+                </div>`
+          }
+        </div>
+      </section>
+      ${lightboxHtml}
+    `;
+  }
+
   function renderRehearsalView() {
     const container = document.getElementById("view-rehearsal");
     if (!container) return;
@@ -3252,6 +3520,10 @@
             </button>
           </div>
         </div>
+
+        ${renderRevalidationPolicyBanner()}
+
+        ${renderRehearsalScreenshotsWall()}
 
         <!-- 3 Structured Rehearsal Cards -->
         <div class="rehearsal-grid" data-testid="rehearsal-grid">
@@ -3478,6 +3750,25 @@
       }
     });
 
+    container.querySelectorAll("[data-shot-id]").forEach((card) => {
+      card.addEventListener("click", () => {
+        state.activeLightboxShotId = card.dataset.shotId || null;
+        renderRehearsalView();
+      });
+    });
+
+    document.getElementById("btn-close-screenshot-lightbox")?.addEventListener("click", () => {
+      state.activeLightboxShotId = null;
+      renderRehearsalView();
+    });
+
+    document.getElementById("screenshot-lightbox")?.addEventListener("click", (e) => {
+      if (e.target && e.target.id === "screenshot-lightbox") {
+        state.activeLightboxShotId = null;
+        renderRehearsalView();
+      }
+    });
+
     container.querySelectorAll("input[data-check-key]").forEach((cb) => {
       cb.addEventListener("change", () => {
         state.rehearsalChecks[cb.dataset.checkKey] = cb.checked;
@@ -3573,7 +3864,7 @@
         state.rehearsalLogs.unshift(...normalizeRehearsalLogs([createdEntry]));
       }
       if (rehRes.status === "fulfilled") {
-        state.rehearsal = normalizeRehearsal(rehRes.value);
+        applyRehearsalPayload(rehRes.value);
       }
       if (qualRes.status === "fulfilled") {
         state.quality = qualRes.value;
@@ -4900,6 +5191,14 @@
 
     // Keyboard shortcuts
     document.addEventListener("keydown", (e) => {
+      if (state.activeLightboxShotId && e.key === "Escape") {
+        e.preventDefault();
+        state.activeLightboxShotId = null;
+        if (state.activeView === "rehearsal") {
+          renderRehearsalView();
+        }
+        return;
+      }
       if (state.teleprompter.open) {
         if (e.key === "Escape") {
           e.preventDefault();
