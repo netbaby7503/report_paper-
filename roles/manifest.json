@@ -1,0 +1,224 @@
+{
+  "schema_version": "1.0",
+  "pipeline_name": "report-paper-studio-sop",
+  "version": "0.2.0",
+  "description": "Declarative 5-role Writing PM SOP pipeline manifest with Stage 6 quality gate (modeled after CrewAI declarative contracts and MetaGPT typed handoff SOPs).",
+  "governance": {
+    "baseline_methodology": "MIT Axiomatic Design (CN -> FR -> DP)",
+    "provenance_policy": "roles/talk-lecture-architect/provenance.md",
+    "quality_checklist": "roles/talk-lecture-architect/checklists.md",
+    "max_revisions_per_stage": 3,
+    "speaker_identity_rules": {
+      "netbaby7503": "周老师（第一人称原声，不得误判为外部受访者或第三方学生）"
+    },
+    "downstream_isolation": {
+      "auto_transition_allowed": false,
+      "restricted_targets": [
+        "paper-writing",
+        "research-proposal"
+      ],
+      "requirement": "必须获得主理人显式授权后，方可输出只读 HandoffPackage，且禁止将 pending/needs_verification 来源自动升级为 verified。"
+    }
+  },
+  "stages": [
+    {
+      "stage_id": "S1_INTENT_AUDITOR",
+      "stage_order": 1,
+      "role_id": "intent-auditor",
+      "role_type": "specialist",
+      "name": "意图审计师",
+      "skill_path": "roles/intent-auditor/SKILL.md",
+      "cause_by": "UserBrief",
+      "inputs": [
+        "user_request",
+        "audience_context",
+        "duration_minutes",
+        "delivery_format"
+      ],
+      "outputs": [
+        "intent_contract",
+        "known_inferred_pending_table",
+        "strongest_counterargument",
+        "candidate_release_status"
+      ],
+      "approval_gate": {
+        "gate_id": "GATE_1_INTENT_CONFIRMATION",
+        "human_gate": true,
+        "block_on_pending_decision": true,
+        "rules": [
+          "显式分离【明确】【推断】【待确认】，禁止把推断改写为事实",
+          "核心立意、受众或交付形态存在实质分叉时阻塞下游，等待主理人裁定"
+        ]
+      },
+      "fallback_rules": [
+        "信息不足时仅输出澄清问题清单与候选草案，不静默标记为 approved",
+        "可逆低风险细节（如版式偏好）列为显式默认假设而非阻塞项"
+      ]
+    },
+    {
+      "stage_id": "S2_CORPUS_CURATOR",
+      "stage_order": 2,
+      "role_id": "corpus-curator",
+      "role_type": "specialist",
+      "name": "本体知识库搜集整理师",
+      "skill_path": "roles/corpus-curator/SKILL.md",
+      "cause_by": "IntentContract",
+      "inputs": [
+        "intent_contract",
+        "personal_knowledge_sources",
+        "sources_manifest"
+      ],
+      "outputs": [
+        "corpus_manifest",
+        "retrieval_ledger",
+        "source_gap_list"
+      ],
+      "approval_gate": {
+        "gate_id": "GATE_2_PROVENANCE_LEDGER",
+        "human_gate": false,
+        "block_on_pending_decision": false,
+        "rules": [
+          "严格执行先内后外检索：Tana/Obsidian/Readwise/Working Memory 优先于外部泛搜索",
+          "如实区分 accessed / no_hit / unaccessed / permission_error，禁止混写",
+          "所有 sources.yaml 记录须具备合法结构与证明边界（can_prove / cannot_prove）"
+        ]
+      },
+      "fallback_rules": [
+        "外部检索受限或内部笔记未纳入仓库时，显式标为 needs_verification 并在缺口清单留痕",
+        "不得把私人笔记原文直接粘贴至公开 Issue/PR，缺省脱敏或仅保留受控摘要"
+      ]
+    },
+    {
+      "stage_id": "S3_LECTURE_ARCHITECT",
+      "stage_order": 3,
+      "role_id": "talk-lecture-architect",
+      "role_type": "specialist",
+      "name": "演讲与讲座架构师",
+      "skill_path": "roles/talk-lecture-architect/SKILL.md",
+      "cause_by": "CorpusManifest",
+      "inputs": [
+        "intent_contract",
+        "corpus_manifest",
+        "duration_minutes"
+      ],
+      "outputs": [
+        "lecture_blueprint",
+        "timed_segment_budget",
+        "perspective_and_absence_matrix"
+      ],
+      "approval_gate": {
+        "gate_id": "GATE_3_BUDGET_AND_STRUCTURE",
+        "human_gate": true,
+        "block_on_pending_decision": true,
+        "rules": [
+          "分段分钟总数必须精确等于目标总时长，无空档、无重叠、无重复计入问答或缓冲",
+          "每段必须写明可争辩主张、证据位、认知变化及纳入/暂缓视角，禁止空泛主题列表"
+        ]
+      },
+      "fallback_rules": [
+        "现场超时时按 cut_priority 顺序优先删减次要分享，强制锁定核心推理与退出评价任务",
+        "无设备或沉默听众场景须同步保留纸卡/独立思考参与路径"
+      ]
+    },
+    {
+      "stage_id": "S4_STORY_EVIDENCE_CURATOR",
+      "stage_order": 4,
+      "role_id": "story-evidence-curator",
+      "role_type": "specialist",
+      "name": "故事与素材搜集大师",
+      "skill_path": "roles/story-evidence-curator/SKILL.md",
+      "cause_by": "LectureBlueprint",
+      "inputs": [
+        "lecture_blueprint",
+        "corpus_manifest",
+        "demo_inventory"
+      ],
+      "outputs": [
+        "evidence_story_cards",
+        "live_demo_scripts",
+        "offline_fallback_deck"
+      ],
+      "approval_gate": {
+        "gate_id": "GATE_4_EVIDENCE_BOUNDARY_AND_FALLBACK",
+        "human_gate": false,
+        "block_on_pending_decision": false,
+        "rules": [
+          "每张故事与实证卡须显式注明能证明与不能证明的边界，禁止以叙事张力替代因果证明",
+          "所有现场演示案例必须绑定非空离线/纸面/录屏降级预案",
+          "人工模拟示例必须显式标注模拟属性，禁止充当已核实史实或课堂实证"
+        ]
+      },
+      "fallback_rules": [
+        "断网、API 超时或权限受阻时 10 秒内切换至预置离线高清录屏与静态步骤卡片",
+        "未核实版本的外部代码或引文一律保留 needs_verification 标记，禁止按已核史实口播"
+      ]
+    },
+    {
+      "stage_id": "S5_TEXT_MASTER",
+      "stage_order": 5,
+      "role_id": "text-master",
+      "role_type": "specialist",
+      "name": "文本大师",
+      "skill_path": "roles/text-master/SKILL.md",
+      "cause_by": "EvidenceStoryPack",
+      "inputs": [
+        "lecture_blueprint",
+        "evidence_story_cards",
+        "tone_profile"
+      ],
+      "outputs": [
+        "spoken_manuscript",
+        "anchor_sentences",
+        "marp_presenter_bundle"
+      ],
+      "approval_gate": {
+        "gate_id": "GATE_5_REGISTER_AND_PACING",
+        "human_gate": false,
+        "block_on_pending_decision": false,
+        "rules": [
+          "保留作者立意、证据等级与不确定性，禁止补造事实、引文或课堂数据",
+          "可朗读字速（默认 220 字/分钟估算）不得超过总时长预算，须保留互动与演示余量",
+          "禁止使用焦虑贩卖与无证据全称代言措辞"
+        ]
+      },
+      "fallback_rules": [
+        "无法判定作者核心立意时先标注并回退询问，不替作者裁定",
+        "学术论文模式仅在主理人显式切换时开启，默认维持讲座口语+思辨语体"
+      ]
+    },
+    {
+      "stage_id": "S6_WRITING_PM_GATE",
+      "stage_order": 6,
+      "role_id": "writing-pm",
+      "role_type": "gate",
+      "name": "写作产品经理终审闸门",
+      "skill_path": null,
+      "cause_by": "DeliveryBundle",
+      "inputs": [
+        "spoken_manuscript",
+        "sources_manifest",
+        "rehearsal_evidence",
+        "roles_manifest"
+      ],
+      "outputs": [
+        "quality_score_report",
+        "full_audit_report",
+        "offline_presenter_bundle"
+      ],
+      "approval_gate": {
+        "gate_id": "GATE_6_HARD_BLOCKERS_AND_RELEASE",
+        "human_gate": true,
+        "block_on_pending_decision": true,
+        "rules": [
+          "硬红线零容忍：预算总和精确匹配、来源清单零结构错误、演示降级预案非空、五角色完整覆盖",
+          "任一硬红线未通过时直接评定为 BLOCKED，不允许以其他维度高分抵消",
+          "归档导出包后保持下游隔离，不自动启动论文或课题写作流水线"
+        ]
+      },
+      "fallback_rules": [
+        "若存在 pending 来源或未运行真机演练，允许输出带风险提示的演练草案（WARN），但严禁标为全量终验通过",
+        "现场演示前自动导出 Marp 离线单文件提词包作为断网容灾备份"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "format_note": "JSON syntax is a valid YAML 1.2 subset so the checker can use only the Python standard library.",
+  "generated_at": "2026-11-30",
+  "sources": [
+    {
+      "id": "training-pain-reflection-20260521",
+      "title": "重新定义AI培训的痛点：从‘炫技神话’到‘认知磨合’",
+      "kind": "private_note",
+      "status": "needs_verification",
+      "verification_scope": "private_local_only",
+      "locator": {"type": "local_private_file", "filename": "20260521_重新定义AI培训的痛点：从‘炫技神话’到‘认知磨合’.md", "repository_alias": null, "path": null, "url": null},
+      "revision": {"commit": null, "retrieved_at": null, "working_tree": null},
+      "claims": ["AI培训与真实业务磨合的个人反思", "知识黑箱与戴手套阶段的比喻"],
+      "boundary": "作者个人经验与判断，不是大样本实证结论。文件在当前工作站可读，但未纳入本仓库且没有不可变版本。",
+      "used_in": ["outputs/ai-history-lecture/讲座成稿.md"]
+    },
+    {
+      "id": "training-practice-smoke-20260426",
+      "title": "AI工具应用需要烟火气",
+      "kind": "private_note",
+      "status": "needs_verification",
+      "verification_scope": "private_local_only",
+      "locator": {"type": "local_private_file", "filename": "20260426_AI工具应用需要烟火气.md", "repository_alias": null, "path": null, "url": null},
+      "revision": {"commit": null, "retrieved_at": null, "working_tree": null},
+      "claims": ["培训内容应贴近教师日常工作情境"],
+      "boundary": "作者个人反思；不据此推出行业总体比例。文件在当前工作站可读，但未纳入本仓库且没有不可变版本。",
+      "used_in": ["outputs/ai-history-lecture/讲座成稿.md"]
+    },
+    {
+      "id": "student-dialogue-case-20261018",
+      "title": "从一段对话，到一套工作流：我把高品质课堂开发成一个应用",
+      "kind": "private_experience_note",
+      "status": "needs_verification",
+      "verification_scope": "private_local_only",
+      "locator": {"type": "local_private_file", "filename": "20261018_从一段对话到一套工作流_我把高品质课堂开发成一个应用.md", "repository_alias": null, "path": null, "url": null},
+      "revision": {"commit": null, "retrieved_at": null, "working_tree": null},
+      "claims": ["课堂中学生对AI回答权威性的个案反馈"],
+      "boundary": "单一课堂观察个案，不代表所有学生的普遍态度。未提供稳定版本或原文页段。",
+      "used_in": ["outputs/ai-history-lecture/讲座成稿.md"]
+    },
+    {
+      "id": "teacher-student-ai-principle-20261020",
+      "title": "教师在场，学生在思，AI在侧：一个备课平台的起点",
+      "kind": "private_design_note",
+      "status": "needs_verification",
+      "verification_scope": "private_local_only",
+      "locator": {"type": "local_private_file", "filename": "20261020_教师在场学生在思AI在侧一个备课平台的起点.md", "repository_alias": null, "path": null, "url": null},
+      "revision": {"commit": null, "retrieved_at": null, "working_tree": null},
+      "claims": ["教师在场、学生在思、AI在侧的设计立场"],
+      "boundary": "产品设计价值规范，不是经实证验证的普遍效果主张。未纳入本仓库且没有不可变版本。",
+      "used_in": ["outputs/ai-history-lecture/讲座成稿.md"]
+    },
+    {
+      "id": "lesson-plan-workflow-steps",
+      "title": "lesson-plan-web 备课工作流步骤与确认闸门",
+      "kind": "external_repository",
+      "status": "needs_verification",
+      "verification_scope": "local_checkout_only_unverified",
+      "locator": {"type": "external_local_checkout", "repository_alias": "lesson-plan-web/lesson-plan-web-2", "paths": [{"path": "worker/lib/steps.ts", "lines": "12-24"}, {"path": "worker/services/state.ts", "lines": "13-52"}, {"path": "worker/routes/steps.ts", "lines": "2218-2255"}, {"path": "worker/services/repository.ts", "lines": "349-397"}], "url": null},
+      "revision": {"base_commit": "813093146e895024b499f64500be3a1ca5e2fd9c", "retrieved_at": "2026-11-30", "working_tree": "dirty_untracked"},
+      "claims": ["步骤定义从0到10共11步", "只有当前步骤存在非空产物且前序步骤已批准时才能确认并推进"],
+      "boundary": "这些文件按可用本机外部检出的 HEAD 基线检查；工作树并非 clean，存在未跟踪文件 docs/audits/2026-11-26-security-inspection.md，因此整份检出状态标为待核。清单未记录远程 URL，读者不能仅凭本清单直接访问该仓库；也不证明线上部署版本、性能或所有讲稿中的产品描述。",
+      "used_in": ["outputs/ai-history-lecture/讲座成稿.md", "outputs/ai-history-lecture/演示与现场任务.md"]
+    },
+    {
+      "id": "wps-interactive-web-addon",
+      "title": "WPS 本地互动网页加载项与放映步骤同步",
+      "kind": "external_repository",
+      "status": "needs_verification",
+      "verification_scope": "local_checkout_only_unverified",
+      "locator": {"type": "external_local_checkout", "repository_alias": "Plug-ins/wps", "paths": [{"path": "addon/js/sync.js", "lines": "1-39"}, {"path": "addon/js/main.js", "lines": "23-54"}], "url": null},
+      "revision": {"base_commit": "b3a266e82fbcc69c72703f2b0ef0d8a405a097c2", "retrieved_at": "2026-11-30", "working_tree": "dirty"},
+      "claims": ["WPS 与本地互动网页之间存在双向步骤同步逻辑"],
+      "boundary": "列出的同步文件未显示本地修改，但外部仓库当前工作树有未提交改动（包括 server/main.go、package 与安装文件）；全屏、打包、现场可用行为不能由基线提交单独确认。",
+      "used_in": ["outputs/ai-history-lecture/讲座成稿.md", "outputs/ai-history-lecture/演示与现场任务.md"]
+    },
+    {
+      "id": "doubao-presentation-window-prototype",
+      "title": "豆包放映窗口助手原型",
+      "kind": "external_repository",
+      "status": "needs_verification",
+      "verification_scope": "local_checkout_only_unverified",
+      "locator": {"type": "external_local_checkout", "repository_alias": "doubao_plug-ins/issue-1", "paths": [{"path": "prototype/m1-mac-native/src/main.cjs"}, {"path": "prototype/m1-mac-native/src/watcher.swift"}], "url": null},
+      "revision": {"base_commit": "1d7bf05bbce2d84aa664741e9cf5e7d04509e53d", "retrieved_at": "2026-11-30", "working_tree": "dirty"},
+      "claims": ["放映场景下的独立浮窗与窗口定位原型"],
+      "boundary": "窗口定位相关源码和 README 在外部工作树中有未提交修改；当前基线 SHA 只是已提交基线，不代表讲稿描述的最新运行状态。手机输入等分支仍未核验。",
+      "used_in": ["outputs/ai-history-lecture/讲座成稿.md", "outputs/ai-history-lecture/演示与现场任务.md"]
+    },
+    {
+      "id": "nara-declaration-timeline",
+      "title": "Creating the Declaration: A Timeline",
+      "kind": "primary_web_source",
+      "status": "verified_primary_web",
+      "verification_scope": "public_web",
+      "locator": {"type": "url", "url": "https://www.archives.gov/founding-docs/timeline", "repository_alias": null, "path": null},
+      "revision": {"commit": null, "retrieved_at": "2026-11-30", "working_tree": null},
+      "claims": ["1776年7月4日通过并印制", "7月19日下令誊写羊皮纸正式文本", "8月2日大多数代表签署，部分签名延后"],
+      "boundary": "美国国家档案馆公开时间线支持上述日期顺序；该网页不支持讲稿中未提供原始出处的其他引语。",
+      "used_in": ["outputs/ai-history-lecture/讲座成稿.md", "outputs/ai-history-lecture/演示与现场任务.md"]
+    },
+    {
+      "id": "jefferson-late-recollection",
+      "title": "归于托马斯·杰斐逊晚年的签署回忆引文（待查）",
+      "kind": "historical_quotation",
+      "status": "needs_verification",
+      "verification_scope": "incomplete_citation",
+      "locator": {"type": "citation_in_local_document", "filename": "outputs/ai-history-lecture/演示与现场任务.md", "path": null, "url": null},
+      "revision": {"commit": null, "retrieved_at": null, "working_tree": null},
+      "claims": ["杰斐逊曾回忆代表在通过宣言当日完成签署"],
+      "boundary": "当前材料未给出原始手稿、权威转录、版本或页码；引文归属与措辞均未独立确认。不得作为已核实的一手引文引用。",
+      "used_in": ["outputs/ai-history-lecture/演示与现场任务.md"]
+    },
+    {
+      "id": "loc-history-primary-materials",
+      "title": "美国国会图书馆历史文献（具体条目待补）",
+      "kind": "primary_source_collection",
+      "status": "needs_verification",
+      "verification_scope": "incomplete_citation",
+      "locator": {"type": "collection_reference", "collection": "Library of Congress", "item_title": null, "url": null},
+      "revision": {"commit": null, "retrieved_at": null, "working_tree": null},
+      "claims": ["历史教学案例所用国会图书馆文献"],
+      "boundary": "来源审计只写机构名，没有馆藏条目、稳定链接或页码。确认具体馆藏前不能支撑特定史实断言。",
+      "used_in": ["outputs/ai-history-lecture/来源与成稿审计.md", "outputs/ai-history-lecture/演示与现场任务.md"]
+    },
+    {
+      "id": "li-hongzhang-quote-edition",
+      "title": "《李鸿章传》及相关引文（版本待补）",
+      "kind": "book_citation",
+      "status": "needs_verification",
+      "verification_scope": "incomplete_citation",
+      "locator": {"type": "bibliographic_reference", "author": "梁启超", "title": "李鸿章传", "edition": null, "publisher": null, "year": null, "page": null, "url": null},
+      "revision": {"commit": null, "retrieved_at": null, "working_tree": null},
+      "claims": ["讲座中用于分析洋务运动与李鸿章的引文/史料"],
+      "boundary": "目前没有版本、出版信息、页码或可定位原文；需核对文本、断句和引用范围。",
+      "used_in": ["outputs/ai-history-lecture/来源与成稿审计.md", "outputs/ai-history-lecture/演示与现场任务.md", "outputs/ai-history-lecture/讲座成稿.md"]
+    },
+    {
+      "id": "beijing-ai-education-conference-titles",
+      "title": "北京人工智能赋能教育培训会议公开报告题目（活动信息待补）",
+      "kind": "public_event_material",
+      "status": "needs_verification",
+      "verification_scope": "incomplete_citation",
+      "locator": {"type": "event_reference", "event_name": null, "event_date": null, "organizer": null, "url": null},
+      "revision": {"commit": null, "retrieved_at": null, "working_tree": null},
+      "claims": ["讲座根据会议公开报告题目研判行业关注问题"],
+      "boundary": "未给出活动全名、日期、公开议程/网页或报告题目原文；在补充材料前应标作作者的研判依据，不称为会议官方共识。",
+      "used_in": ["outputs/ai-history-lecture/来源与成稿审计.md", "outputs/ai-history-lecture/讲座成稿.md"]
+    },
+    {
+      "id": "tana-personal-notes",
+      "title": "Tana 个人笔记语料（具体节点待定位）",
+      "kind": "private_knowledge_base",
+      "status": "needs_verification",
+      "verification_scope": "private_local_only",
+      "locator": {"type": "private_knowledge_base", "workspace": "Tana personal corpus", "node_id": null, "url": null},
+      "revision": {"commit": null, "retrieved_at": null, "working_tree": null},
+      "claims": ["来源与成稿审计中提到的个人笔记语料"],
+      "boundary": "当前仓库没有节点 ID、标题清单或上下文定位；不把未定位的语料视为已复核证据。",
+      "used_in": ["outputs/ai-history-lecture/来源与成稿审计.md"]
+    }
+  ]
+}

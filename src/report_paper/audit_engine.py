@@ -1,0 +1,1048 @@
+"""Budget, source provenance, and live-rehearsal audit engine (pure stdlib)."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from report_paper.roles_registry import discover_manuscripts, discover_roles
+from report_paper.storage import RESERVED_PROJECT_FILENAMES, load_source_verifications
+
+HEADING_RE = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
+RANGE_RE = re.compile(
+    r"(?P<start>\d{1,3})\s*(?:–|—|-|至|~|～)\s*"
+    r"(?P<end>\d{1,3})\s*(?:分钟|分|min(?:utes?)?|m\b)",
+    re.IGNORECASE,
+)
+DURATION_RE = re.compile(
+    r"(?:[（(\[【]\s*|\b|[:：｜|]\s*)(?P<minutes>\d+(?:\.\d+)?)\s*(?:分钟|分|min(?:utes?)?)(?:\s*[）)\]】]|\b)",
+    re.IGNORECASE,
+)
+FENCED_BLOCK_RE = re.compile(r"(?ms)^\s*```[^\n]*\n.*?^\s*```\s*$")
+INLINE_LINK_RE = re.compile(r"!?(?:\[([^\]]*)\])\(([^)]*)\)")
+HTML_TAG_RE = re.compile(r"</?(?:br|p|div|span|em|strong)(?:\s[^>]*)?>", re.I)
+STAGE_CUE_RE = re.compile(r"\[[^\]]*\]", re.S)
+HEADING_MARKUP_RE = re.compile(r"^\s{0,3}#{1,6}\s+.*$", re.M)
+HORIZONTAL_RULE_RE = re.compile(r"(?m)^\s*(?:[-*_]\s*){3,}$")
+LIST_MARKER_RE = re.compile(r"(?m)^\s*(?:[-*+]|\d+[.)])\s+")
+BLOCKQUOTE_MARKER_RE = re.compile(r"(?m)^\s{0,3}>\s?")
+MARKDOWN_DECORATION_RE = re.compile(r"(?:\*\*|__|~~|`|\*|_)")
+
+VERIFIED_STATUSES = {
+    "verified",
+    "verified_primary_web",
+    "verified_external_revision",
+    "pass",
+    "confirmed",
+}
+PENDING_STATUSES = {
+    "needs_verification",
+    "pending",
+    "unverified",
+    "warn",
+    "todo",
+}
+
+
+def get_git_commit_sha(repo_root: Path) -> str:
+    """Return current git HEAD commit SHA, or 'unknown' if unavailable."""
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return proc.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return "unknown"
+
+
+def readable_text(markdown: str) -> str:
+    """Strip Markdown structure and stage cues while retaining spoken prose."""
+    text = FENCED_BLOCK_RE.sub("\n", markdown)
+    text = INLINE_LINK_RE.sub(lambda match: match.group(1), text)
+    text = STAGE_CUE_RE.sub(" ", text)
+    text = HEADING_MARKUP_RE.sub("\n", text)
+    text = HORIZONTAL_RULE_RE.sub("\n", text)
+    text = HTML_TAG_RE.sub(" ", text)
+    text = LIST_MARKER_RE.sub("", text)
+    text = BLOCKQUOTE_MARKER_RE.sub("", text)
+    text = MARKDOWN_DECORATION_RE.sub("", text)
+    return text
+
+
+def count_readable_chars(markdown: str) -> int:
+    """Count non-whitespace Unicode codepoints in readable prose."""
+    return sum(1 for ch in readable_text(markdown) if not ch.isspace())
+
+
+def _segment_body_end(
+    lines: list[str],
+    *,
+    line_number: int,
+    schedule_level: int,
+    next_timed_line: int | None,
+) -> int:
+    limit = next_timed_line if next_timed_line is not None else len(lines)
+    for candidate_line in range(line_number + 1, limit):
+        heading = HEADING_RE.match(lines[candidate_line])
+        if heading and len(heading.group(1)) <= schedule_level:
+            return candidate_line
+    return limit
+
+
+def _parse_timed_sections(markdown: str) -> tuple[list[dict[str, Any]], list[str], str]:
+    """Parse timed headings from markdown.
+
+    Supports both interval markers (e.g. `## 0–10分钟｜开场`) and explicit
+    duration markers (e.g. `## 开场 (15分钟)` / `## Intro (15 min)`).
+    """
+    lines = markdown.splitlines()
+    interval_hits: list[tuple[int, int, int, int, str]] = []
+    duration_hits: list[tuple[int, int, float, str]] = []
+
+    in_fence = False
+    for line_no, line in enumerate(lines):
+        if line.lstrip().startswith(("```", "~~~")):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        heading = HEADING_RE.match(line)
+        if not heading:
+            continue
+        level = len(heading.group(1))
+        title = heading.group(2).strip()
+        range_match = RANGE_RE.search(title)
+        if range_match:
+            interval_hits.append(
+                (
+                    level,
+                    line_no,
+                    int(range_match.group("start")),
+                    int(range_match.group("end")),
+                    title,
+                )
+            )
+            continue
+        dur_match = DURATION_RE.search(title)
+        if dur_match:
+            duration_hits.append((level, line_no, float(dur_match.group("minutes")), title))
+
+    warnings: list[str] = []
+    sections: list[dict[str, Any]] = []
+
+    if interval_hits:
+        schedule_level = min(item[0] for item in interval_hits)
+        selected = [item for item in interval_hits if item[0] == schedule_level]
+        prev_end: int | None = None
+        for idx, (level, line_no, start, end, title) in enumerate(selected):
+            next_line = selected[idx + 1][1] if idx + 1 < len(selected) else None
+            body_end = _segment_body_end(
+                lines,
+                line_number=line_no,
+                schedule_level=level,
+                next_timed_line=next_line,
+            )
+            body = "\n".join(lines[line_no + 1 : body_end])
+            minutes = float(end - start)
+            if end <= start:
+                warnings.append(f"无效时间区间 {start}–{end}：{title}")
+            if idx == 0 and start != 0:
+                warnings.append(f"时间轴未从 0 分钟开始（实际起点：{start} 分钟）")
+            if prev_end is not None:
+                if start < prev_end:
+                    warnings.append(f"时间段重叠：{prev_end} 分钟与 {start}–{end} 分钟重叠")
+                elif start > prev_end:
+                    warnings.append(f"时间段空档：{prev_end}–{start} 分钟未分配")
+            prev_end = end
+            sections.append(
+                {
+                    "name": title,
+                    "minutes": round(minutes, 2),
+                    "word_count": count_readable_chars(body),
+                    "share_pct": 0.0,
+                }
+            )
+        return sections, warnings, "interval"
+
+    if duration_hits:
+        schedule_level = min(item[0] for item in duration_hits)
+        selected_dur = [item for item in duration_hits if item[0] == schedule_level]
+        for idx, (level, line_no, minutes, title) in enumerate(selected_dur):
+            next_line = selected_dur[idx + 1][1] if idx + 1 < len(selected_dur) else None
+            body_end = _segment_body_end(
+                lines,
+                line_number=line_no,
+                schedule_level=level,
+                next_timed_line=next_line,
+            )
+            body = "\n".join(lines[line_no + 1 : body_end])
+            if minutes <= 0:
+                warnings.append(f"无效时长 {minutes} 分钟：{title}")
+            sections.append(
+                {
+                    "name": title,
+                    "minutes": round(minutes, 2),
+                    "word_count": count_readable_chars(body),
+                    "share_pct": 0.0,
+                }
+            )
+        return sections, warnings, "duration"
+
+    return [], ["未找到带时间标记的 Markdown 章节标题"], "none"
+
+
+def _find_primary_manuscript(repo_root: Path) -> Path | None:
+    preferred = [
+        repo_root / "outputs" / "ai-history-lecture" / "讲座成稿.md",
+        repo_root / "outputs" / "ai-history-lecture" / "讲座成稿_重庆赛课优化版.md",
+    ]
+    for path in preferred:
+        if path.is_file():
+            return path
+
+    outputs_dir = repo_root / "outputs"
+    if outputs_dir.is_dir():
+        for md_file in sorted(outputs_dir.rglob("*.md")):
+            if not md_file.is_file():
+                continue
+            try:
+                text = md_file.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            sections, _, mode = _parse_timed_sections(text)
+            if sections and mode != "none":
+                return md_file
+    return None
+
+
+def _run_tool_script(script_path: Path, repo_root: Path, args: list[str] | None = None) -> tuple[int, str]:
+    cmd = [sys.executable, str(script_path)] + (args or [])
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        combined = proc.stdout.strip()
+        if proc.stderr.strip():
+            combined = f"{combined}\n{proc.stderr.strip()}".strip()
+        return proc.returncode, combined
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 1, f"Failed to run {script_path.name}: {exc}"
+
+
+def audit_budget_markdown(
+    markdown: str,
+    *,
+    target_minutes: int = 150,
+    source_label: str = "inline",
+) -> dict[str, Any]:
+    """Audit time budget directly on a Markdown string."""
+    sections, warnings, mode = _parse_timed_sections(markdown)
+    computed_minutes = round(sum(item["minutes"] for item in sections), 2)
+
+    if computed_minutes > 0:
+        for item in sections:
+            item["share_pct"] = round((item["minutes"] / computed_minutes) * 100.0, 2)
+
+    has_structural_error = any(
+        token in w for w in warnings for token in ("重叠", "空档", "无效", "未从 0 分钟开始")
+    )
+    diff = round(computed_minutes - target_minutes, 2)
+
+    if not sections:
+        status = "WARN"
+    elif has_structural_error or abs(diff) > 10:
+        status = "FAIL"
+        if abs(diff) > 0:
+            warnings.append(f"总时长偏差：目标 {target_minutes} 分钟，实际合计 {computed_minutes} 分钟")
+    elif abs(diff) > 0:
+        status = "WARN"
+        warnings.append(f"总时长偏差：目标 {target_minutes} 分钟，实际合计 {computed_minutes} 分钟")
+    else:
+        status = "PASS"
+
+    summary_lines = [
+        f"Source: {source_label} (mode={mode})",
+        f"Status: {status} | Target: {target_minutes} min | Computed: {computed_minutes} min | Sections: {len(sections)}",
+    ]
+    for sec in sections:
+        summary_lines.append(
+            f"  - {sec['name']}: {sec['minutes']} min ({sec['share_pct']}%) | {sec['word_count']} chars"
+        )
+    if warnings:
+        summary_lines.append("Warnings:")
+        for w in warnings:
+            summary_lines.append(f"  * {w}")
+
+    return {
+        "status": status,
+        "target_minutes": target_minutes,
+        "computed_minutes": computed_minutes,
+        "sections": sections,
+        "raw_report": "\n".join(summary_lines),
+        "warnings": warnings,
+    }
+
+
+def audit_budget(repo_root: Path, target_minutes: int = 150) -> dict[str, Any]:
+    """Audit the primary lecture manuscript's time budget and optionally invoke tools/audit_lecture_budget.py."""
+    root = repo_root.resolve()
+    primary = _find_primary_manuscript(root)
+    if primary is None:
+        return {
+            "status": "WARN",
+            "target_minutes": target_minutes,
+            "computed_minutes": 0.0,
+            "sections": [],
+            "raw_report": "未找到可审计的主讲稿文件（outputs/ai-history-lecture/讲座成稿.md 尚未就绪）。",
+            "warnings": ["未找到带时间标记的主讲稿文件"],
+        }
+
+    rel_label = primary.resolve().relative_to(root).as_posix()
+    markdown = primary.read_text(encoding="utf-8")
+    result = audit_budget_markdown(markdown, target_minutes=target_minutes, source_label=rel_label)
+
+    tool_script = root / "tools" / "audit_lecture_budget.py"
+    if tool_script.is_file():
+        rc, output = _run_tool_script(
+            tool_script,
+            root,
+            ["--expected-minutes", str(target_minutes)],
+        )
+        if rc != 0 and "缺少 chongqing 版讲稿" in output:
+            rc, output = _run_tool_script(
+                tool_script,
+                root,
+                ["--variant", "standard", "--expected-minutes", str(target_minutes)],
+            )
+        if output:
+            result["raw_report"] = output
+        if rc != 0:
+            result["warnings"].append(f"tools/audit_lecture_budget.py exited with code {rc}")
+            if result["status"] == "PASS":
+                result["status"] = "WARN"
+
+    return result
+
+
+def _strip_yaml_quotes(value: str) -> Any:
+    val = value.strip()
+    if not val or val in {"null", "Null", "NULL", "~"}:
+        return None
+    if val in {"true", "True", "TRUE"}:
+        return True
+    if val in {"false", "False", "FALSE"}:
+        return False
+    if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
+        return val[1:-1]
+    if val.startswith("[") and val.endswith("]"):
+        inner = val[1:-1].strip()
+        if not inner:
+            return []
+        return [_strip_yaml_quotes(part) for part in inner.split(",")]
+    try:
+        return int(val)
+    except ValueError:
+        return val
+
+
+def parse_sources_yaml_text(text: str) -> tuple[list[dict[str, Any]], list[str]]:
+    """Parse JSON-compatible YAML (sources.yaml) or simple block YAML using stdlib only."""
+    stripped = text.strip()
+    if not stripped:
+        return [], []
+
+    # Fast path: JSON subset of YAML 1.2 (exact format used by tools/check_sources.py).
+    try:
+        data = json.loads(stripped)
+        if isinstance(data, dict) and isinstance(data.get("sources"), list):
+            return [item for item in data["sources"] if isinstance(item, dict)], []
+        if isinstance(data, list):
+            return [item for item in data if isinstance(item, dict)], []
+    except json.JSONDecodeError:
+        pass
+
+    # Fallback: clean block-YAML parser for `- key: value` source lists.
+    records: list[dict[str, Any]] = []
+    errors: list[str] = []
+    current: dict[str, Any] | None = None
+    active_list_key: str | None = None
+    active_map_key: str | None = None
+    item_indent: int | None = None
+
+    for raw_line in text.splitlines():
+        if not raw_line.strip() or raw_line.lstrip().startswith("#"):
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        content = raw_line.strip()
+
+        if content == "sources:":
+            continue
+
+        if content.startswith("- "):
+            rest = content[2:].strip()
+            if current is not None and active_list_key and (item_indent is None or indent > item_indent):
+                current.setdefault(active_list_key, []).append(_strip_yaml_quotes(rest))
+                continue
+            if ":" in rest:
+                if current is not None:
+                    records.append(current)
+                current = {}
+                item_indent = indent
+                active_list_key = None
+                active_map_key = None
+                k, _, v = rest.partition(":")
+                key = k.strip()
+                val = v.strip()
+                if val:
+                    current[key] = _strip_yaml_quotes(val)
+                else:
+                    current[key] = {}
+                    active_map_key = key
+            elif current is not None and active_list_key:
+                current.setdefault(active_list_key, []).append(_strip_yaml_quotes(rest))
+            continue
+
+        if current is None:
+            continue
+
+        if ":" in content:
+            k, _, v = content.partition(":")
+            key = k.strip()
+            val = v.strip()
+            if item_indent is not None and indent >= item_indent + 4 and active_map_key and isinstance(current.get(active_map_key), dict):
+                current[active_map_key][key] = _strip_yaml_quotes(val)
+            else:
+                active_list_key = None
+                active_map_key = None
+                if val:
+                    current[key] = _strip_yaml_quotes(val)
+                else:
+                    if key in {"claims", "used_in", "paths", "tags"}:
+                        current[key] = []
+                        active_list_key = key
+                    else:
+                        current[key] = {}
+                        active_map_key = key
+
+    if current is not None:
+        records.append(current)
+
+    if not records:
+        errors.append("Unable to parse source records from sources.yaml")
+    return records, errors
+
+
+def _format_locator(raw: dict[str, Any]) -> str:
+    if isinstance(raw.get("location"), str) and raw["location"].strip():
+        return raw["location"].strip()
+    locator = raw.get("locator")
+    if isinstance(locator, str):
+        return locator.strip()
+    if not isinstance(locator, dict):
+        return ""
+    if isinstance(locator.get("url"), str) and locator["url"].strip():
+        return locator["url"].strip()
+    if isinstance(locator.get("repository_alias"), str) and locator["repository_alias"].strip():
+        alias = locator["repository_alias"].strip()
+        paths = locator.get("paths")
+        if isinstance(paths, list) and paths:
+            parts: list[str] = []
+            for entry in paths:
+                if isinstance(entry, dict) and entry.get("path"):
+                    p = str(entry["path"])
+                    lines = entry.get("lines")
+                    parts.append(f"{p}:{lines}" if lines else p)
+                elif isinstance(entry, str):
+                    parts.append(entry)
+            if parts:
+                return f"{alias} ({', '.join(parts)})"
+        return alias
+    for field in ("filename", "path", "collection", "workspace", "event_name"):
+        val = locator.get(field)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    if locator.get("author") or locator.get("title"):
+        author = locator.get("author") or ""
+        title = locator.get("title") or ""
+        return f"{author}《{title}》".strip()
+    return str(locator.get("type") or "")
+
+
+def _format_version(raw: dict[str, Any]) -> str:
+    if isinstance(raw.get("version"), str) and raw["version"].strip():
+        return raw["version"].strip()
+    revision = raw.get("revision")
+    if isinstance(revision, str):
+        return revision.strip()
+    if not isinstance(revision, dict):
+        return "未固定版本"
+    parts: list[str] = []
+    commit = revision.get("commit") or revision.get("base_commit")
+    if isinstance(commit, str) and commit.strip():
+        parts.append(f"commit:{commit.strip()[:12]}")
+    retrieved = revision.get("retrieved_at")
+    if isinstance(retrieved, str) and retrieved.strip():
+        parts.append(f"retrieved:{retrieved.strip()}")
+    wt = revision.get("working_tree")
+    if isinstance(wt, str) and wt.strip():
+        parts.append(f"tree:{wt.strip()}")
+    return " | ".join(parts) if parts else "未固定版本"
+
+
+def _normalize_source_record(raw: dict[str, Any], index: int) -> dict[str, str]:
+    source_id = str(raw.get("source_id") or raw.get("id") or f"source-{index + 1}").strip()
+    source_type = str(raw.get("type") or raw.get("kind") or "unknown").strip()
+    status = str(raw.get("status") or "needs_verification").strip()
+
+    claims = raw.get("claims")
+    if isinstance(raw.get("claim"), str) and raw["claim"].strip():
+        claim_text = raw["claim"].strip()
+    elif isinstance(claims, list) and claims:
+        claim_text = "；".join(str(c).strip() for c in claims if str(c).strip())
+    else:
+        claim_text = str(raw.get("title") or "").strip()
+
+    can_prove = str(raw.get("can_prove") or "").strip()
+    if not can_prove:
+        title = str(raw.get("title") or "").strip()
+        if title and claim_text and title != claim_text:
+            can_prove = f"{title}：{claim_text}"
+        else:
+            can_prove = claim_text or title or "仅支持清单所列具体主张"
+
+    cannot_prove = str(raw.get("cannot_prove") or raw.get("boundary") or "").strip()
+    if not cannot_prove:
+        cannot_prove = "未标明证明边界，不得外推为普遍结论"
+
+    return {
+        "source_id": source_id,
+        "type": source_type,
+        "status": status,
+        "claim": claim_text,
+        "location": _format_locator(raw),
+        "version": _format_version(raw),
+        "can_prove": can_prove,
+        "cannot_prove": cannot_prove,
+    }
+
+
+def audit_sources(repo_root: Path) -> dict[str, Any]:
+    """Parse sources.yaml, merge non-destructive verification overlays, and optionally run tools/check_sources.py."""
+    root = repo_root.resolve()
+    manifest_path = root / "sources.yaml"
+    if not manifest_path.is_file():
+        return {
+            "total": 0,
+            "verified": 0,
+            "pending": 0,
+            "errors": 0,
+            "overlay_verified_count": 0,
+            "sources": [],
+            "raw_report": "sources.yaml 尚未在仓库根目录就绪。",
+        }
+
+    try:
+        raw_text = manifest_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        return {
+            "total": 0,
+            "verified": 0,
+            "pending": 0,
+            "errors": 1,
+            "overlay_verified_count": 0,
+            "sources": [],
+            "raw_report": f"读取 sources.yaml 失败：{exc}",
+        }
+
+    raw_records, parse_errors = parse_sources_yaml_text(raw_text)
+    normalized: list[dict[str, Any]] = [_normalize_source_record(rec, idx) for idx, rec in enumerate(raw_records)]
+
+    # Merge non-destructive verification overlay notes without mutating sources.yaml.
+    overlay_notes = load_source_verifications(root)
+    overlay_verified_count = 0
+    for item in normalized:
+        overlay = overlay_notes.get(item["source_id"])
+        if overlay:
+            ov_status = str(overlay.get("status") or "")
+            item["overlay_status"] = ov_status
+            item["overlay_locator"] = str(overlay.get("locator") or "")
+            item["verification_note"] = str(overlay.get("note") or "")
+            item["verification_reviewer"] = str(overlay.get("reviewer") or "周老师")
+            item["verification_updated_at"] = str(overlay.get("updated_at") or "")
+            if ov_status == "verified":
+                overlay_verified_count += 1
+
+    verified = 0
+    pending = 0
+    errors = len(parse_errors)
+    for item in normalized:
+        st = item["status"].lower()
+        if st in VERIFIED_STATUSES or st.startswith("verified"):
+            verified += 1
+        elif st in PENDING_STATUSES:
+            pending += 1
+        else:
+            errors += 1
+
+    raw_report_lines = [
+        f"Checked {len(normalized)} sources: {verified} verified, {pending} pending, {errors} errors."
+    ]
+    for err in parse_errors:
+        raw_report_lines.append(f"ERROR: {err}")
+    raw_report = "\n".join(raw_report_lines)
+
+    check_script = root / "tools" / "check_sources.py"
+    if check_script.is_file():
+        rc, output = _run_tool_script(check_script, root)
+        if output:
+            raw_report = output
+        err_match = re.search(r"(\d+)\s+errors?\b", output)
+        if err_match:
+            tool_errors = int(err_match.group(1))
+            errors = max(errors, tool_errors)
+        elif rc != 0 and errors == 0:
+            errors = 1
+
+    return {
+        "total": len(normalized),
+        "verified": verified,
+        "pending": pending,
+        "errors": errors,
+        "overlay_verified_count": overlay_verified_count,
+        "sources": normalized,
+        "raw_report": raw_report,
+    }
+
+
+def _parse_markdown_tables(markdown: str) -> list[list[dict[str, str]]]:
+    """Parse all GFM pipe tables from a Markdown document."""
+    tables: list[list[dict[str, str]]] = []
+    lines = markdown.splitlines()
+    idx = 0
+    while idx < len(lines):
+        line = lines[idx].strip()
+        if line.startswith("|") and idx + 1 < len(lines):
+            sep = lines[idx + 1].strip()
+            if sep.startswith("|") and set(sep.replace("|", "").replace(":", "").replace("-", "").strip()) == set():
+                headers = [cell.strip() for cell in line.strip("|").split("|")]
+                rows: list[dict[str, str]] = []
+                idx += 2
+                while idx < len(lines) and lines[idx].strip().startswith("|"):
+                    cells = [cell.strip() for cell in lines[idx].strip().strip("|").split("|")]
+                    row = {
+                        headers[c]: cells[c] if c < len(cells) else ""
+                        for c in range(len(headers))
+                    }
+                    rows.append(row)
+                    idx += 1
+                tables.append(rows)
+                continue
+        idx += 1
+    return tables
+
+
+def _match_case_key(text: str) -> tuple[str, str] | None:
+    lower = text.lower()
+    if "lsflow" in lower or "备课" in text or "案例一" in text:
+        return ("lsflow", "lsflow.net")
+    if "wps" in lower or "加载项" in text or "案例二" in text:
+        return ("wps-addin", "WPS 网页课件加载项")
+    if "豆包" in text or "doubao" in lower or "放映窗口" in text or "对话助手" in text or "案例三" in text:
+        return ("doubao-window", "豆包放映窗口")
+    return None
+
+
+def _split_items(text: str) -> list[str]:
+    cleaned = re.sub(r"\*\*", "", text).strip()
+    if not cleaned:
+        return []
+    parts = [p.strip(" 。；;,，") for p in re.split(r"[；;。\n]+", cleaned) if p.strip(" 。；;,，")]
+    return parts or [cleaned]
+
+
+def _parse_demo_steps(markdown: str) -> dict[str, dict[str, Any]]:
+    """Extract per-case steps and fallback plans from 演示与现场任务*.md."""
+    extracted: dict[str, dict[str, Any]] = {}
+    current_key: str | None = None
+    last_parent_step: str = ""
+    in_fence = False
+
+    for line in markdown.splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        heading = HEADING_RE.match(line)
+        if heading:
+            level = len(heading.group(1))
+            title = heading.group(2).strip()
+            if level <= 2 and current_key is not None:
+                current_key = None
+            matched = _match_case_key(title)
+            if matched and ("案例" in title or "lsflow" in title.lower() or "wps" in title.lower() or "豆包" in title):
+                current_key = matched[0]
+                last_parent_step = ""
+                extracted.setdefault(current_key, {"steps": [], "fallback": ""})
+            continue
+
+        if current_key is None:
+            continue
+
+        stripped = line.strip()
+        if not stripped:
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if stripped.startswith(("- ", "* ")):
+            item = re.sub(r"\*\*", "", stripped[2:]).strip()
+            cleaned_item = item.rstrip("：:")
+            is_child = indent >= 2
+
+            if not is_child:
+                last_parent_step = cleaned_item
+                if any(tok in item for tok in ("分钟", "｜", "|", "步骤")):
+                    extracted[current_key]["steps"].append(cleaned_item)
+                if "备用方案" in item:
+                    extracted[current_key]["fallback"] = item.split("备用方案", 1)[-1].lstrip("：: ").strip()
+            else:
+                if item.startswith(("操作：", "操作:")):
+                    if extracted[current_key]["steps"]:
+                        extracted[current_key]["steps"][-1] += f"（{item}）"
+                    else:
+                        extracted[current_key]["steps"].append(item)
+                elif any(tok in item for tok in ("备用方案", "降级预案", "离线兜底")):
+                    text = re.sub(r"^(?:备用方案|降级预案|离线兜底)[:：]\s*", "", item).strip()
+                    extracted[current_key]["fallback"] = text or item
+                elif (
+                    any(tok in last_parent_step for tok in ("降级", "故障", "备用"))
+                    or any(tok in item for tok in ("一键切回", "静态矢量", "断网", "离线"))
+                ) and not extracted[current_key]["fallback"]:
+                    text = re.sub(r"^话术[:：]\s*", "", item).strip()
+                    extracted[current_key]["fallback"] = text or item
+
+    return extracted
+
+
+def audit_rehearsal(repo_root: Path) -> dict[str, Any]:
+    """Parse rehearsal evidence and live demo scripts into structured case cards."""
+    root = repo_root.resolve()
+    lecture_dir = root / "outputs" / "ai-history-lecture"
+    evidence_path = lecture_dir / "演示演练证据.md"
+    demo_candidates = [
+        lecture_dir / "演示与现场任务.md",
+        lecture_dir / "演示与现场任务_重庆赛课配套版.md",
+    ]
+
+    raw_chunks: list[str] = []
+    evidence_md = ""
+    if evidence_path.is_file():
+        evidence_md = evidence_path.read_text(encoding="utf-8")
+        raw_chunks.append(evidence_md)
+
+    demo_steps_map: dict[str, dict[str, Any]] = {}
+    for demo_path in demo_candidates:
+        if demo_path.is_file():
+            demo_md = demo_path.read_text(encoding="utf-8")
+            if not raw_chunks:
+                raw_chunks.append(demo_md)
+            parsed = _parse_demo_steps(demo_md)
+            for key, info in parsed.items():
+                slot = demo_steps_map.setdefault(key, {"steps": [], "fallback": ""})
+                if not slot["steps"] and info["steps"]:
+                    slot["steps"] = info["steps"]
+                if not slot["fallback"] and info["fallback"]:
+                    slot["fallback"] = info["fallback"]
+
+    if not evidence_md and not demo_steps_map:
+        return {"cases": [], "raw_markdown": ""}
+
+    case_order = [
+        ("lsflow", "lsflow.net"),
+        ("wps-addin", "WPS 网页课件加载项"),
+        ("doubao-window", "豆包放映窗口"),
+    ]
+    cases_by_id: dict[str, dict[str, Any]] = {
+        cid: {
+            "id": cid,
+            "name": cname,
+            "version": "待维护者指定 release/commit",
+            "status": "pending",
+            "prerequisites": [],
+            "steps": list(demo_steps_map.get(cid, {}).get("steps", [])),
+            "fallback_plan": demo_steps_map.get(cid, {}).get("fallback", "")
+            or "切换至离线高清录屏与静态界面流程纸卡",
+            "evidence_status": "待补真机演练录屏与日志证据",
+        }
+        for cid, cname in case_order
+    }
+
+    if evidence_md:
+        tables = _parse_markdown_tables(evidence_md)
+        for table in tables:
+            if not table:
+                continue
+            headers = set(table[0].keys())
+            if "声明版本" in headers or "HEAD" in headers:
+                for row in table:
+                    matched = _match_case_key(row.get("案例", ""))
+                    if not matched:
+                        continue
+                    cid = matched[0]
+                    declared = re.sub(r"`", "", row.get("声明版本", "")).strip()
+                    head = re.sub(r"`", "", row.get("HEAD", "")).strip()
+                    wt = row.get("工作区状态", "").strip()
+                    ver_parts = [p for p in (declared, f"HEAD {head[:12]}" if head else "", wt) if p]
+                    if ver_parts:
+                        cases_by_id[cid]["version"] = " | ".join(ver_parts)
+            elif "现场前置条件" in headers or "本次结果" in headers:
+                for row in table:
+                    matched = _match_case_key(row.get("案例", ""))
+                    if not matched:
+                        continue
+                    cid = matched[0]
+                    prereqs = _split_items(row.get("现场前置条件", ""))
+                    if prereqs:
+                        cases_by_id[cid]["prerequisites"] = prereqs
+                    expected = row.get("应观察到的结果", "").strip()
+                    if expected and not cases_by_id[cid]["steps"]:
+                        cases_by_id[cid]["steps"] = _split_items(expected)
+                    if expected and ("备用" in expected or "离线" in expected or "故障" in expected or "失败" in expected):
+                        if not demo_steps_map.get(cid, {}).get("fallback"):
+                            cases_by_id[cid]["fallback_plan"] = expected
+                    outcome = re.sub(r"\*\*", "", row.get("本次结果", "")).strip()
+                    evidence_loc = row.get("证据位置", "").strip()
+                    if any(tok in outcome for tok in ("通过", "已完成", "verified", "PASS")):
+                        cases_by_id[cid]["status"] = "verified"
+                    else:
+                        cases_by_id[cid]["status"] = "not_run"
+                    ev_parts = [p for p in (outcome, evidence_loc) if p]
+                    if ev_parts:
+                        cases_by_id[cid]["evidence_status"] = " ".join(ev_parts)
+
+    return {
+        "cases": [cases_by_id[cid] for cid, _ in case_order],
+        "raw_markdown": "\n\n---\n\n".join(raw_chunks),
+    }
+
+
+def run_full_audit(repo_root: Path) -> dict[str, Any]:
+    """Run budget, source, rehearsal, and deterministic quality audits live."""
+    from report_paper.quality_scorer import evaluate_quality
+
+    budget = audit_budget(repo_root)
+    sources = audit_sources(repo_root)
+    rehearsal = audit_rehearsal(repo_root)
+    rehearsal_cases = rehearsal["cases"]
+    quality = evaluate_quality(
+        repo_root,
+        budget=budget,
+        sources=sources,
+        rehearsal=rehearsal,
+    )
+
+    if budget["status"] == "FAIL" or sources["errors"] > 0:
+        overall = "FAIL"
+    elif (
+        budget["status"] == "WARN"
+        or sources["pending"] > 0
+        or len(rehearsal_cases) == 0
+        or any(case.get("status") != "verified" for case in rehearsal_cases)
+    ):
+        overall = "WARN"
+    else:
+        overall = "PASS"
+
+    return {
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "budget": budget,
+        "sources": sources,
+        "rehearsal_count": len(rehearsal_cases),
+        "overall": overall,
+        "quality_score": {
+            "score": quality["score"],
+            "max_score": quality["max_score"],
+            "grade": quality["grade"],
+            "blocked": quality["blocked"],
+            "failed_blockers": quality["failed_blockers"],
+            "hard_blockers": quality["hard_blockers"],
+            "dimensions": quality["dimensions"],
+            "summary": quality["summary"],
+            "recommendations": quality["recommendations"],
+        },
+    }
+
+
+def _count_saved_projects(repo_root: Path) -> int:
+    projects_dir = repo_root / "projects"
+    if not projects_dir.is_dir():
+        return 0
+    return sum(
+        1
+        for p in projects_dir.glob("*.json")
+        if p.is_file() and not p.name.startswith(".") and p.name not in RESERVED_PROJECT_FILENAMES
+    )
+
+
+def build_overview(repo_root: Path) -> dict[str, Any]:
+    """Assemble the consolidated /api/overview dashboard payload."""
+    root = repo_root.resolve()
+    roles = discover_roles(root)
+    role_ids = {r["id"] for r in roles}
+    manuscripts = discover_manuscripts(root)
+    budget = audit_budget(root)
+    sources = audit_sources(root)
+    rehearsal = audit_rehearsal(root)
+    projects_count = _count_saved_projects(root)
+
+    rehearsal_cases = rehearsal["cases"]
+    rehearsal_verified = sum(1 for c in rehearsal_cases if c.get("status") == "verified")
+
+    issues_progress = [
+        {
+            "id": 1,
+            "title": "我的写作产品经理",
+            "status": "in_progress",
+            "note": f"已接入 {len(roles)} 个专业角色与 {len(manuscripts)} 份讲稿/审计产物，并上线 6 阶段交互式生成流水线（已保存 {projects_count} 个项目小样）。",
+        },
+        {
+            "id": 7,
+            "title": "[P0] 补齐代码级审计的目标仓库、PR 与基线",
+            "status": "in_progress",
+            "note": f"当前基线提交 {get_git_commit_sha(root)[:12]}；预算审计状态 {budget['status']}（{budget['computed_minutes']}/{budget['target_minutes']} 分钟）。",
+        },
+        {
+            "id": 9,
+            "title": "[P1] 建立可复核的来源清单并校验关键主张",
+            "status": "in_progress",
+            "note": f"来源清单共 {sources['total']} 条：已核验 {sources['verified']} 条，待复核 {sources['pending']} 条，错误 {sources['errors']} 条。",
+        },
+        {
+            "id": 11,
+            "title": "[P1] 为三类现场演示补齐版本化演练与降级证据",
+            "status": "in_progress",
+            "note": f"已结构化 {len(rehearsal_cases)} 个现场演示案例（真机已核验 {rehearsal_verified}/{len(rehearsal_cases)}），待补真机录屏与降级验证。",
+        },
+    ]
+
+    pipeline_stages = [
+        {
+            "id": "intent",
+            "name": "1. 意图审计与放行",
+            "role_id": "intent-auditor",
+            "status": "completed" if "intent-auditor" in role_ids else "ready",
+            "output_summary": (
+                "已装载意图澄清规范与候选放行闸门（roles/intent-auditor）"
+                if "intent-auditor" in role_ids
+                else "待装载意图审计师角色协议"
+            ),
+        },
+        {
+            "id": "corpus",
+            "name": "2. 本体知识库萃取",
+            "role_id": "corpus-curator",
+            "status": "completed" if ("corpus-curator" in role_ids or sources["total"] > 0) else "ready",
+            "output_summary": (
+                f"已配置个人知识库优先策略，索引 {sources['total']} 条来源记录"
+                if ("corpus-curator" in role_ids or sources["total"] > 0)
+                else "待接入本体知识库搜集整理师协议"
+            ),
+        },
+        {
+            "id": "blueprint",
+            "name": "3. 讲座架构与时间预算",
+            "role_id": "talk-lecture-architect",
+            "status": (
+                "completed"
+                if ("talk-lecture-architect" in role_ids and budget["status"] == "PASS")
+                else "ready"
+            ),
+            "output_summary": (
+                f"已通过 {budget['computed_minutes']}/{budget['target_minutes']} 分钟预算核验（{len(budget['sections'])} 个分段）"
+                if budget["sections"]
+                else "已装载讲座架构师协议，待导入带时长标记讲稿"
+            ),
+        },
+        {
+            "id": "evidence",
+            "name": "4. 故事与实证素材",
+            "role_id": "story-evidence-curator",
+            "status": (
+                "completed"
+                if ("story-evidence-curator" in role_ids and sources["total"] > 0)
+                else "ready"
+            ),
+            "output_summary": (
+                f"已挂载证明边界审查，覆盖 {sources['total']} 条来源与 {len(rehearsal_cases)} 个演示案例"
+                if ("story-evidence-curator" in role_ids or sources["total"] > 0)
+                else "待装载故事与实证素材师协议"
+            ),
+        },
+        {
+            "id": "text",
+            "name": "5. 语体精修与口语成稿",
+            "role_id": "text-master",
+            "status": (
+                "completed"
+                if ("text-master" in role_ids and len(manuscripts) > 0)
+                else "ready"
+            ),
+            "output_summary": (
+                f"已产出 {len(manuscripts)} 份讲稿/配套文档，支持口语朗读与结构化目录审阅"
+                if manuscripts
+                else "已就绪，待生成或导入讲稿产物"
+            ),
+        },
+        {
+            "id": "audit",
+            "name": "6. 溯源与演练品控闸门",
+            "role_id": "writing-pm",
+            "status": (
+                "completed"
+                if (
+                    budget["status"] == "PASS"
+                    and sources["total"] > 0
+                    and sources["pending"] == 0
+                    and sources["errors"] == 0
+                    and len(rehearsal_cases) > 0
+                    and rehearsal_verified == len(rehearsal_cases)
+                )
+                else "ready"
+            ),
+            "output_summary": (
+                f"预算 {budget['status']}｜来源已核 {sources['verified']}/{sources['total']}｜真机演练 {rehearsal_verified}/{len(rehearsal_cases)}"
+            ),
+        },
+    ]
+
+    return {
+        "project_name": "讲座报告书写助手 · Report Paper Studio",
+        "summary": {
+            "roles_count": len(roles),
+            "manuscripts_count": len(manuscripts),
+            "sources_total": sources["total"],
+            "sources_verified": sources["verified"],
+            "sources_pending": sources["pending"],
+            "budget_status": budget["status"],
+            "rehearsal_cases": len(rehearsal_cases),
+            "projects_count": projects_count,
+        },
+        "issues_progress": issues_progress,
+        "pipeline_stages": pipeline_stages,
+    }

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="讲座报告书写助手 · Report Paper Studio — 面向历史教研与学术演讲的六阶段写作编排、来源溯源与演练工作室">
+  <title>讲座报告书写助手 · Report Paper Studio</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="studio-shell" id="studio-shell">
+    <!-- Mobile backdrop -->
+    <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- Persistent Left Sidebar (240px) -->
+    <aside class="sidebar" id="sidebar" role="navigation" aria-label="主导航" data-testid="sidebar-nav">
+      <div class="sidebar-brand">
+        <div class="brand-seal" aria-hidden="true">讲</div>
+        <div class="brand-meta">
+          <div class="brand-title">讲座报告书写助手</div>
+          <div class="brand-subtitle">Report Paper Studio</div>
+        </div>
+      </div>
+
+      <div class="sidebar-section-label">工作台视图</div>
+      <nav class="nav-list" aria-label="工作室模块">
+        <button class="nav-item is-active" type="button" data-view="overview" data-testid="nav-overview" aria-current="page" aria-label="总览与流水线">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="2.5" width="6" height="6" rx="1.2"/><rect x="11.5" y="2.5" width="6" height="6" rx="1.2"/><rect x="2.5" y="11.5" width="6" height="6" rx="1.2"/><rect x="11.5" y="11.5" width="6" height="6" rx="1.2"/></svg>
+          </span>
+          <span class="nav-label">总览与流水线</span>
+        </button>
+
+        <button class="nav-item" type="button" data-view="roles" data-testid="nav-roles" aria-label="五角色技能库">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="6.2" r="3"/><path d="M4 16.5c0-2.9 2.7-4.8 6-4.8s6 1.9 6 4.8" stroke-linecap="round"/><path d="M15.2 4.4a2.3 2.3 0 0 1 0 3.6M4.8 4.4a2.3 2.3 0 0 0 0 3.6" stroke-linecap="round"/></svg>
+          </span>
+          <span class="nav-label">五角色技能库</span>
+          <span class="nav-badge" id="badge-roles">5</span>
+        </button>
+
+        <button class="nav-item" type="button" data-view="manuscripts" data-testid="nav-manuscripts" aria-label="成稿阅读与预算">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4.5 3.5h8.2l2.8 2.8v10.2a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z"/><path d="M12.5 3.5v3h3M7 9.5h6M7 12.5h6M7 15h4" stroke-linecap="round"/></svg>
+          </span>
+          <span class="nav-label">成稿阅读与预算</span>
+          <span class="nav-badge" id="badge-manuscripts">—</span>
+        </button>
+
+        <button class="nav-item" type="button" data-view="sources" data-testid="nav-sources" aria-label="来源溯源审计">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 2.5 16.5 5v4.8c0 4-2.8 6.8-6.5 7.7-3.7-.9-6.5-3.7-6.5-7.7V5L10 2.5Z"/><path d="m7.3 10.2 1.8 1.8 3.7-3.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+          <span class="nav-label">来源溯源审计</span>
+          <span class="nav-badge" id="badge-sources">—</span>
+        </button>
+
+        <button class="nav-item" type="button" data-view="rehearsal" data-testid="nav-rehearsal" aria-label="现场演练与降级">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="4" width="15" height="10" rx="1.5"/><path d="M8.5 7.2 12.8 9.5 8.5 11.8V7.2Z" fill="currentColor" stroke="none"/><path d="M7 16.8h6" stroke-linecap="round"/></svg>
+          </span>
+          <span class="nav-label">现场演练与降级</span>
+          <span class="nav-badge" id="badge-rehearsal">3</span>
+        </button>
+
+        <button class="nav-item" type="button" data-view="studio" data-testid="nav-studio" aria-label="写作与小样工作室">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m13.5 3.2 3.3 3.3-9.5 9.5-3.8.5.5-3.8 9.5-9.5Z" stroke-linejoin="round"/><path d="m11.5 5.2 3.3 3.3" stroke-linecap="round"/></svg>
+          </span>
+          <span class="nav-label">写作与小样工作室</span>
+          <span class="nav-badge nav-badge-accent" id="badge-projects">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="health-card" data-testid="health-status" role="status" aria-live="polite">
+          <span class="health-dot is-loading" id="health-dot" aria-hidden="true"></span>
+          <div class="health-info">
+            <div class="health-title" id="health-label">正在连接本地工作室…</div>
+            <div class="health-sub" id="health-detail">Offline-First · REST API</div>
+          </div>
+        </div>
+        <div class="sidebar-colophon">
+          <span>周老师教研写作编排系统</span>
+          <span class="mono">v0.3.0 · Local</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Area -->
+    <div class="main-column">
+      <!-- Top Status Bar -->
+      <header class="topbar" role="banner">
+        <div class="topbar-left">
+          <button class="btn-icon mobile-menu-btn" id="btn-mobile-menu" type="button" data-testid="btn-mobile-menu" aria-label="打开导航菜单" aria-expanded="false">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5.5h14M3 10h14M3 14.5h14" stroke-linecap="round"/></svg>
+          </button>
+          <div class="topbar-heading">
+            <span class="topbar-kicker" id="topbar-kicker">OVERVIEW &amp; PIPELINE</span>
+            <h1 class="topbar-title" id="topbar-title">总览与流水线</h1>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="audit-pill" id="audit-pill" data-testid="audit-status-pill" title="最近一次全量品控审计状态">
+            <span class="audit-pill-dot" id="audit-pill-dot"></span>
+            <span id="audit-timestamp">待执行审计</span>
+          </div>
+          <button class="btn btn-primary" id="btn-run-audit" type="button" data-testid="btn-run-audit" aria-label="运行全量审计">
+            <svg class="btn-svg" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16.2 10a6.2 6.2 0 1 1-1.6-4.2" stroke-linecap="round"/><path d="M16.2 3.8v3.2H13" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="btn-text">运行全量审计</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable View Container -->
+      <main class="workspace" id="workspace" role="main">
+        <!-- View 1: Overview & Pipeline -->
+        <section class="view-panel is-active" id="view-overview" data-testid="view-overview" aria-label="总览与流水线">
+          <div class="view-loading-placeholder">正在载入工作室总览数据…</div>
+        </section>
+
+        <!-- View 2: 5 Roles Skill Library -->
+        <section class="view-panel" id="view-roles" data-testid="view-roles" aria-label="五角色技能库" hidden>
+          <div class="view-loading-placeholder">正在载入五角色技能规范…</div>
+        </section>
+
+        <!-- View 3: Manuscripts & Time Budget -->
+        <section class="view-panel" id="view-manuscripts" data-testid="view-manuscripts" aria-label="成稿阅读与预算" hidden>
+          <div class="view-loading-placeholder">正在载入讲座成稿与时长预算…</div>
+        </section>
+
+        <!-- View 4: Source Provenance Audit -->
+        <section class="view-panel" id="view-sources" data-testid="view-sources" aria-label="来源溯源审计" hidden>
+          <div class="view-loading-placeholder">正在载入来源溯源台账…</div>
+        </section>
+
+        <!-- View 5: Live Rehearsal & Offline Fallback -->
+        <section class="view-panel" id="view-rehearsal" data-testid="view-rehearsal" aria-label="现场演练与降级" hidden>
+          <div class="view-loading-placeholder">正在载入现场演练预案…</div>
+        </section>
+
+        <!-- View 6: Writing Studio Workspace -->
+        <section class="view-panel" id="view-studio" data-testid="view-studio" aria-label="写作与小样工作室" hidden>
+          <div class="view-loading-placeholder">正在初始化写作与小样工作室…</div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Teleprompter Fullscreen Presenter Overlay -->
+  <div class="teleprompter-overlay" id="teleprompter-overlay" data-testid="teleprompter-overlay" role="dialog" aria-modal="true" aria-label="演讲提词器预览模式" hidden>
+    <div class="tp-header">
+      <div class="tp-header-left">
+        <span class="tp-badge">LIVE TELEPROMPTER · 提词器模式</span>
+        <span class="tp-doc-title" id="tp-title">讲座成稿</span>
+      </div>
+      <div class="tp-controls">
+        <select class="tp-select" id="tp-section-select" aria-label="跳转章节"></select>
+        <div class="tp-control-group" role="group" aria-label="字号调节">
+          <button class="tp-btn" id="tp-font-down" type="button" aria-label="减小字号">A−</button>
+          <button class="tp-btn" id="tp-font-up" type="button" aria-label="增大字号">A+</button>
+        </div>
+        <div class="tp-control-group" role="group" aria-label="自动滚动控制">
+          <button class="tp-btn tp-btn-accent" id="tp-btn-play" type="button" data-testid="btn-tp-play" aria-label="开始或暂停自动滚动">开始滚动</button>
+          <label class="tp-speed-label">
+            <span>语速</span>
+            <input type="range" id="tp-speed" min="1" max="8" value="3" aria-label="滚动速度">
+          </label>
+        </div>
+        <div class="tp-timer-box" aria-label="演讲计时器">
+          <span class="mono" id="tp-timer">00:00</span>
+          <button class="tp-btn tp-btn-ghost" id="tp-btn-reset" type="button" title="重置计时与位置">重置</button>
+        </div>
+        <button class="tp-btn tp-btn-exit" id="tp-btn-exit" type="button" data-testid="btn-exit-teleprompter" aria-label="退出提词器模式">退出提词器 (ESC)</button>
+      </div>
+    </div>
+    <div class="tp-progress-track" aria-hidden="true">
+      <div class="tp-progress-fill" id="tp-progress-fill"></div>
+    </div>
+    <div class="tp-guide-line" aria-hidden="true"></div>
+    <div class="tp-stage" id="tp-stage" tabindex="0">
+      <article class="tp-content" id="tp-content"></article>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div class="toast-container" id="toast-container" data-testid="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
