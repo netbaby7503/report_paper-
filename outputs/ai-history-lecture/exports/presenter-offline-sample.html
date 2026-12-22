@@ -1,0 +1,983 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>应用为王：AI 如何走进历史教学 · Offline Presenter (Report Paper Studio v0.5.0)</title>
+  <style>
+    :root {
+      --bg-canvas: #121418;
+      --bg-surface: #1b1f27;
+      --bg-elevated: #232834;
+      --border-subtle: rgba(244, 241, 234, 0.12);
+      --text-primary: #f4f1ea;
+      --text-secondary: #b7b3a8;
+      --text-muted: #8b877d;
+      --accent: #e09f3e;
+      --accent-soft: rgba(224, 159, 62, 0.15);
+      --ok: #52b788;
+      --warn: #f4a261;
+      --danger: #e76f51;
+      --shadow: 0 22px 48px rgba(0, 0, 0, 0.42);
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+    }
+    html[data-theme="paper"] {
+      --bg-canvas: #f3efe6;
+      --bg-surface: #fbf9f4;
+      --bg-elevated: #efe9dc;
+      --border-subtle: rgba(36, 33, 28, 0.14);
+      --text-primary: #221f1a;
+      --text-secondary: #534d42;
+      --text-muted: #7b7365;
+      --accent: #a65c14;
+      --accent-soft: rgba(166, 92, 20, 0.11);
+      --ok: #2d6a4f;
+      --warn: #b45309;
+      --danger: #b91c1c;
+      --shadow: 0 18px 40px rgba(34, 31, 26, 0.09);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    .progress-track {
+      height: 4px;
+      width: 100%;
+      background: var(--bg-elevated);
+      flex-shrink: 0;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.2s ease;
+    }
+    .hud-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.75rem 1.5rem;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      flex-wrap: wrap;
+    }
+    .hud-brand {
+      display: flex;
+      align-items: baseline;
+      gap: 0.75rem;
+      min-width: 0;
+    }
+    .hud-badge {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .hud-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 36vw;
+    }
+    .hud-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+    }
+    .dual-timer {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 0.3rem 0.65rem;
+      font-family: var(--font-mono);
+    }
+    .timer-block {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.15;
+      padding: 0 0.35rem;
+    }
+    .timer-block + .timer-block {
+      border-left: 1px solid var(--border-subtle);
+      padding-left: 0.65rem;
+    }
+    .timer-label {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+    }
+    .timer-value {
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .timer-value.is-warn { color: var(--warn); }
+    .timer-value.is-over { color: var(--danger); }
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      font-weight: 500;
+      padding: 0.42rem 0.78rem;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .btn.is-active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 1.25rem;
+      padding: 1.4rem 1.5rem;
+      max-width: 1520px;
+      width: 100%;
+      margin: 0 auto;
+      min-height: 0;
+    }
+    .workspace.notes-collapsed {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .workspace.notes-collapsed .notes-pane {
+      display: none;
+    }
+    .stage-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+    }
+    .slide {
+      width: 100%;
+      max-width: 1040px;
+      min-height: min(68vh, 620px);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      padding: 2.5rem 3rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 1.25rem;
+    }
+    .slide[hidden] { display: none; }
+    .slide-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .slide-kicker {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+    .slide-time-pill {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--text-primary);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      border-radius: 999px;
+      padding: 0.22rem 0.75rem;
+    }
+    .slide-title {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: clamp(1.65rem, 2.8vw, 2.55rem);
+      line-height: 1.28;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+    }
+    .slide-lead {
+      margin: 0;
+      font-size: 1.05rem;
+      line-height: 1.65;
+      color: var(--text-secondary);
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 0.85rem;
+    }
+    .meta-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 0.85rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+    .meta-label {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+    .meta-value {
+      font-size: 0.96rem;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+    .slide-bullets {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+    }
+    .slide-bullets li {
+      position: relative;
+      padding: 0.85rem 1.1rem 0.85rem 2.1rem;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      font-size: 1.05rem;
+      line-height: 1.55;
+      color: var(--text-primary);
+    }
+    .slide-bullets li::before {
+      content: "";
+      position: absolute;
+      left: 0.9rem;
+      top: 1.28rem;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+    .cue-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .cue-chip {
+      font-size: 0.8rem;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 0.28rem 0.65rem;
+    }
+    .slide-callout {
+      margin: 0;
+      padding: 0.9rem 1.15rem;
+      border-left: 3px solid var(--accent);
+      background: var(--accent-soft);
+      border-radius: 0 10px 10px 0;
+      font-size: 0.94rem;
+      line-height: 1.6;
+      color: var(--text-secondary);
+    }
+    .notes-pane {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 1.15rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+      max-height: calc(100vh - 156px);
+      overflow: hidden;
+    }
+    .notes-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 0.65rem;
+    }
+    .notes-title {
+      margin: 0;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .notes-meta {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+    .notes-body {
+      margin: 0;
+      flex: 1;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      font-family: var(--font-sans);
+      font-size: 0.92rem;
+      line-height: 1.72;
+      color: var(--text-secondary);
+    }
+    .footer-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.75rem 1.5rem;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border-subtle);
+      flex-wrap: wrap;
+    }
+    .nav-group {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+    .slide-counter {
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+      min-width: 4.5rem;
+      text-align: center;
+    }
+    .slide-select {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 0.4rem 0.6rem;
+      font-size: 0.82rem;
+      max-width: 280px;
+    }
+    .shortcut-hint {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .shortcut-hint kbd {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 4px;
+      padding: 0.1rem 0.35rem;
+      color: var(--text-primary);
+    }
+    @media (max-width: 960px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+      .slide {
+        padding: 1.6rem 1.4rem;
+        min-height: 52vh;
+      }
+      .notes-pane {
+        max-height: 34vh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="progress-track" aria-hidden="true">
+    <div id="progress-fill" class="progress-fill"></div>
+  </div>
+
+  <header class="hud-bar" data-testid="presenter-hud">
+    <div class="hud-brand">
+      <span class="hud-badge">Offline Presenter · v0.5.0</span>
+      <span class="hud-title" title="应用为王：AI 如何走进历史教学">应用为王：AI 如何走进历史教学</span>
+    </div>
+    <div class="hud-controls">
+      <div class="dual-timer" data-testid="dual-timer" aria-label="Slidev-style dual presenter timer">
+        <div class="timer-block">
+          <span class="timer-label">总倒计时 (Global)</span>
+          <span id="global-timer" class="timer-value">150:00</span>
+        </div>
+        <div class="timer-block">
+          <span class="timer-label">本页计时 (Slide)</span>
+          <span id="slide-timer" class="timer-value">00:00</span>
+        </div>
+        <button id="timer-toggle" class="btn" type="button" title="开始或暂停计时 (T)">开始 (T)</button>
+        <button id="timer-reset" class="btn" type="button" title="重置计时器 (R)">重置</button>
+      </div>
+      <button id="notes-toggle" class="btn is-active" type="button" title="展开/收起讲者提词备注 (N)">讲者提词 (N)</button>
+      <button id="theme-toggle" class="btn" type="button" title="切换暗色/纸面主题 (P)">纸面模式 (P)</button>
+    </div>
+  </header>
+
+  <main id="workspace" class="workspace">
+    <div class="stage-wrap" data-testid="presenter-stage">
+<section class="slide is-active" data-slide-index="0" data-testid="presenter-slide-0">
+  <div class="slide-header">
+    <span class="slide-kicker">COVER · 零依赖单文件离线演讲台</span>
+    <span class="slide-time-pill">150.0/150 分钟 · PASS</span>
+  </div>
+  <h1 class="slide-title">应用为王：AI 如何走进历史教学</h1>
+  <p class="slide-lead">离线单文件 HTML 演讲与提词交付包（支持断网放映、Slidev 双计时器与讲者备注面板）。</p>
+  <div class="meta-grid">
+    <div class="meta-card"><span class="meta-label">主讲稿来源</span><strong class="meta-value">outputs/ai-history-lecture/讲座成稿.md</strong></div>
+    <div class="meta-card"><span class="meta-label">时间预算核验</span><strong class="meta-value">150.0/150 分钟（10 段 · PASS）</strong></div>
+    <div class="meta-card"><span class="meta-label">来源溯源台账</span><strong class="meta-value">已核验 13/13（待核 0 · 错误 0）</strong></div>
+    <div class="meta-card"><span class="meta-label">仓库基线与生成时间</span><strong class="meta-value">6fc25344bdcb · 2026-12-22T13:55:30Z</strong></div>
+  </div>
+  <blockquote class="slide-callout">操作提示：按 → / Space 翻页，按 N 展开/收起讲者提词备注，按 T 启动/暂停双计时器，按 P 切换暗色/纸面主题。</blockquote>
+  <div class="slide-note-source" hidden>讲者封面提示｜主讲稿：outputs/ai-history-lecture/讲座成稿.md
+时间预算核验：PASS（150.0/150 分钟，共 10 段）
+来源核验概览：已核验 13/13，待核 0，结构错误 0
+纪律提醒：未核实（needs_verification）条目不得在口播中升级为已核实史实；断网时按末页降级卡片无缝切换。</div>
+</section>
+<section class="slide" data-slide-index="1" data-testid="presenter-slide-1" hidden>
+  <div class="slide-header">
+    <span class="slide-kicker">SECTION 01 / 10</span>
+    <span class="slide-time-pill">0–10 分钟（10 分钟）</span>
+  </div>
+  <h1 class="slide-title">0–10分钟｜开场：从一件真实的教学难题开始</h1>
+  <ul class="slide-bullets">
+    <li>各位老师，大家上午好！很高兴能有这样半天的时间，和同行们坐在一起，聊一聊人工智能，也聊一聊我们天天面对的历史教学。</li>
+    <li>在今天的分享开始之前，我想先把屏幕关掉，先把各种炫目的技术名词放在一边。请大家先想一想：在最近两周的教学里，有没有哪怕一件具体的事，你非常希望学生在课堂上真正做到，但在实际教学中，却发现很难让…</li>
+    <li>比如： 你找了一组非常扎实的史料，希望学生阅读后，能说出这组材料到底支持了哪一种历史解释，但学生站起来，翻来覆去只是机械地复述材料字面上的原话，根本无法建立从“事实”到“解释”的逻辑推导； 又…</li>
+  </ul>
+  <div class="cue-strip">
+    <span class="cue-chip">[停顿 30 秒，工作人员配合发放现场《问题卡》]</span>
+    <span class="cue-chip">[计时两分钟：现场教师独立书写。主讲人走下讲台观察，若发现有老师难以下笔，示范如何将“学生历史思维差”收敛聚焦为“学生在回答原因时，习惯把‘时间先后’直接等同于‘因果关系’”。]</span>
+  </div>
+  <div class="slide-note-source" hidden>第 1/10 节｜0–10分钟｜开场：从一件真实的教学难题开始
+时间预算：0–10 分钟（10 分钟）
+舞台/互动提示：[停顿 30 秒，工作人员配合发放现场《问题卡》] [计时两分钟：现场教师独立书写。主讲人走下讲台观察，若发现有老师难以下笔，示范如何将“学生历史思维差”收敛聚焦为“学生在回答原因时，习惯把‘时间先后’直接等同于‘因果关系’”。]
+
+口播提词摘录：
+各位老师，大家上午好！很高兴能有这样半天的时间，和同行们坐在一起，聊一聊人工智能，也聊一聊我们天天面对的历史教学。
+
+在今天的分享开始之前，我想先把屏幕关掉，先把各种炫目的技术名词放在一边。请大家先想一想：在最近两周的教学里，有没有哪怕一件具体的事，你非常希望学生在课堂上真正做到，但在实际教学中，却发现很难让他们切实做到？
+
+比如： 你找了一组非常扎实的史料，希望学生阅读后，能说出这组材料到底支持了哪一种历史解释，但学生站起来，翻来覆去只是机械地复述材料字面上的原话，根本无法建立从“事实”到“解释”的逻辑推导； 又或者，课堂探究看起来热热闹闹，讨论非常激烈，但等到最后总结陈词时，学生的结论依然是凭感觉表态，找不到半点基于史料实证的支撑； 再或者，你在备课时面对海量的网络资源和数字化数据库，搜罗了一大堆图文材料，却发现自己很难在有限的课时里，精准抽离出一条能够层层推进的核心问题链。
+
+请大家注意，千万不要在心里写下像“提高教学效率”“培养核心素养”“打造智慧课堂”这样宏大而模糊的大词。教育上所有无法落地的焦虑，往往都源于我们把目标定得太大、太虚。请试着写下一个具体的、在一节课的 45 分钟里可以被肉眼观察到的师生动作。例如：“学生能在对比两则材料后，指出各自叙述立场的差异”，或者“学生在提出论点时，至少能引用材料中的两处关键信息作为证据”。</div>
+</section>
+<section class="slide" data-slide-index="2" data-testid="presenter-slide-2" hidden>
+  <div class="slide-header">
+    <span class="slide-kicker">SECTION 02 / 10</span>
+    <span class="slide-time-pill">10–25 分钟（15 分钟）</span>
+  </div>
+  <h1 class="slide-title">10–25分钟｜培训之后，怎样走进日常</h1>
+  <ul class="slide-bullets">
+    <li>我相信在座的很多老师，都参加过不止一次的 AI 赋能教育培训。很多老师当时在台下听得热血沸腾，看到主讲人在大屏幕上飞快地演示各种提示词模板，一键生成精美课件、一键生成探究活动、一键生成思维导图…</li>
+    <li>可现实往往是怎样的呢？培训结束，回到学校，打开备课本，当你真正面对明天的九年级新课，面对班上几十个基础参差不齐的学生时，你发现昨天学到的那一套东西，几乎完全用不上。你试着把培训里的万能提示词套…</li>
+    <li>为什么我们听了那么多炫目的案例，看了那么多神奇的演示，技术却依然走不进历史教师的日常？</li>
+  </ul>
+  <div class="cue-strip">
+    <span class="cue-chip">[现场口头演练两分钟：请邻座的两位老师结成对子，A 老师扮演想要“让 AI 写个精彩历史故事”的备课组长，B 老师扮演严格把关的把关人，对其连发三问：“你的核心立意是什么？依据哪本史书？希望学生听完后思考哪一个历史判断？”。]</span>
+  </div>
+  <div class="slide-note-source" hidden>第 2/10 节｜10–25分钟｜培训之后，怎样走进日常
+时间预算：10–25 分钟（15 分钟）
+舞台/互动提示：[现场口头演练两分钟：请邻座的两位老师结成对子，A 老师扮演想要“让 AI 写个精彩历史故事”的备课组长，B 老师扮演严格把关的把关人，对其连发三问：“你的核心立意是什么？依据哪本史书？希望学生听完后思考哪一个历史判断？”。]
+
+口播提词摘录：
+我相信在座的很多老师，都参加过不止一次的 AI 赋能教育培训。很多老师当时在台下听得热血沸腾，看到主讲人在大屏幕上飞快地演示各种提示词模板，一键生成精美课件、一键生成探究活动、一键生成思维导图，心里想着：这下可太好了，教育数字化真的要解放我们了！
+
+可现实往往是怎样的呢？培训结束，回到学校，打开备课本，当你真正面对明天的九年级新课，面对班上几十个基础参差不齐的学生时，你发现昨天学到的那一套东西，几乎完全用不上。你试着把培训里的万能提示词套进去，生成出来的教案往往是那种“哪哪都像、哪哪都不像”的套话大杂烩。试了两三次，发现改 AI 生成的文字比自己从头写还要累，最后老师们只能无奈地关掉网页，叹一口气：“这玩意儿中看不中用，还是按原来的办法来吧。”
+
+为什么我们听了那么多炫目的案例，看了那么多神奇的演示，技术却依然走不进历史教师的日常？
+
+我在以往的反思文章里，曾经做过一个比喻：当下的很多技术培训，陷入了“炫技神话”，丢掉了教学的“烟火气”。&lt;!-- source_id: training-pain-reflection-20260521 --&gt; &lt;!-- source_id: training-practice-smoke-20260426 --&gt;</div>
+</section>
+<section class="slide" data-slide-index="3" data-testid="presenter-slide-3" hidden>
+  <div class="slide-header">
+    <span class="slide-kicker">SECTION 03 / 10</span>
+    <span class="slide-time-pill">25–40 分钟（15 分钟）</span>
+  </div>
+  <h1 class="slide-title">25–40分钟｜培训议题研判：把关注点落到四个问题</h1>
+  <ul class="slide-bullets">
+    <li>第一个追问：这项应用究竟解决了历史学科的哪项具体任务？</li>
+    <li>第二个追问：在整个过程中，教师的专业判断究竟行使在哪里？</li>
+    <li>第三个追问：学生究竟多做了什么深度的思考？</li>
+    <li>第四个追问：这种探索能否在教研组内被记录、复盘与持续改进？</li>
+  </ul>
+  <div class="cue-strip">
+    <span class="cue-chip">[请大家看大屏幕上的四个追问对照表，静默思考 1 分钟。请回想自己学校的教研活动，对照这四问，评估此前开展过的数字化教学尝试。]</span>
+  </div>
+  <div class="slide-note-source" hidden>第 3/10 节｜25–40分钟｜培训议题研判：把关注点落到四个问题
+时间预算：25–40 分钟（15 分钟）
+舞台/互动提示：[请大家看大屏幕上的四个追问对照表，静默思考 1 分钟。请回想自己学校的教研活动，对照这四问，评估此前开展过的数字化教学尝试。]
+
+口播提词摘录：
+近年来，全国各地围绕“人工智能赋能教育”的研讨与培训层出不穷，各类报告与宣传中密密麻麻的新名词扑面而来。很多老师看到这些宏大主题，第一反应往往是目不暇接，甚至感到焦虑：怎么一下子冒出了这么多新概念？
+
+在这里，我想先向各位老师交代清楚材料的边界：接下来要拆解的四组问题，并非某一场具体北京官方会议的正式议程复述或行业官方共识，而是**我个人基于近期 AI 教育培训常见议题的归纳与研判**。我把当下教育数字化讨论中反复出现的高频主题当作一面镜子，从中提炼出四个我们一线历史教师避无可避的底层问题。&lt;!-- source_id: beijing-ai-education-conference-titles --&gt;
+
+面对近期培训议题中高频出现的“赋能”“重塑”“素养”“生态”，我们不要被这些宏大名词晃花了眼，让我们把它们翻译成一线教学的具体动词：
+
+梳理近期培训与教研讨论中常见的议题，从“大模型在学科教学中的应用实践”到“基于知识图谱的个性化学习”，业界关注的首要焦点，是技术必须在学科内找到确定的坐标。</div>
+</section>
+<section class="slide" data-slide-index="4" data-testid="presenter-slide-4" hidden>
+  <div class="slide-header">
+    <span class="slide-kicker">SECTION 04 / 10</span>
+    <span class="slide-time-pill">40–65 分钟（25 分钟）</span>
+  </div>
+  <h1 class="slide-title">40–65分钟｜本人思辨：以人为本，应用为王，育人为先</h1>
+  <ul class="slide-bullets">
+    <li>首先，什么叫“以人为本”？以人为本的核心是确立主体，守住认知主权。</li>
+    <li>其次，什么叫“应用为王”？应用为王的核心是真实问题驱动，拒绝假大空。</li>
+    <li>最后，什么叫“育人为先”？育人为先的核心是以学科素养作为唯一检验标准。</li>
+  </ul>
+  <div class="cue-strip">
+    <span class="cue-chip">[锚点句回扣]</span>
+  </div>
+  <div class="slide-note-source" hidden>第 4/10 节｜40–65分钟｜本人思辨：以人为本，应用为王，育人为先
+时间预算：40–65 分钟（25 分钟）
+舞台/互动提示：[锚点句回扣]
+
+口播提词摘录：
+在梳理完行业的普遍痛点与宏观研判之后，我想用接下来的 25 分钟，向大家汇报我这几年在一线摸爬滚打、踩过无数坑之后，沉淀下来的三句核心思辨：
+
+**以人为本、应用为王、育人为先。**
+
+请老师们注意，这十二个字不是为了印在宣传册上好听而凑出来的并列口号。在我心里，它们是一套环环相扣的、极其严密的实践闭环与决策过滤器。
+
+在人与技术的交互中，首先要搞清楚：谁是主人？谁服务于谁？
+
+我在今年十月的一篇文章里，将这种关系高度凝练为十二个字：**教师在场，学生在思，AI在侧。**&lt;!-- source_id: teacher-student-ai-principle-20261020 --&gt;
+
+什么叫“教师在场”？很多人以为，未来有了超级 AI，只要输入教材章节，系统就能自动排出一节完美的课，甚至连虚拟教师都能上课了。这完全违背了教育的本质。历史教育是精神的唤醒，是灵魂的对话，是价值的涵育。教师在场，意味着在整堂课的认知建构中，教师必须时刻握有最高裁判权与方向盘。哪一项历史立意最适合这群孩子？哪一处史料存在思想认识的偏差需要矫正？这些事情，绝不能假手于算法。</div>
+</section>
+<section class="slide" data-slide-index="5" data-testid="presenter-slide-5" hidden>
+  <div class="slide-header">
+    <span class="slide-kicker">SECTION 05 / 10</span>
+    <span class="slide-time-pill">65–70 分钟（5 分钟）</span>
+  </div>
+  <h1 class="slide-title">65–70分钟｜中场休息</h1>
+  <ul class="slide-bullets">
+    <li>围绕本节核心主张推进论证与现场互动</li>
+  </ul>
+  <div class="cue-strip">
+    <span class="cue-chip">[屏幕切换至舒缓的静止画面，显示休息倒计时 5 分钟]</span>
+    <span class="cue-chip">[提示：请老师们离座走动，喝水、放松眼睛。下半场我们将直接进入三个具体项目案例的真机演示与实战拆解，请大家准时回到座位。]</span>
+  </div>
+  <div class="slide-note-source" hidden>第 5/10 节｜65–70分钟｜中场休息
+时间预算：65–70 分钟（5 分钟）
+舞台/互动提示：[屏幕切换至舒缓的静止画面，显示休息倒计时 5 分钟] [提示：请老师们离座走动，喝水、放松眼睛。下半场我们将直接进入三个具体项目案例的真机演示与实战拆解，请大家准时回到座位。]
+
+口播提词摘录：
+[屏幕切换至舒缓的静止画面，显示休息倒计时 5 分钟] [提示：请老师们离座走动，喝水、放松眼睛。下半场我们将直接进入三个具体项目案例的真机演示与实战拆解，请大家准时回到座位。]</div>
+</section>
+<section class="slide" data-slide-index="6" data-testid="presenter-slide-6" hidden>
+  <div class="slide-header">
+    <span class="slide-kicker">SECTION 06 / 10</span>
+    <span class="slide-time-pill">70–95 分钟（25 分钟）</span>
+  </div>
+  <h1 class="slide-title">70–95分钟｜案例一：lsflow.net，把备课判断放进流程</h1>
+  <ul class="slide-bullets">
+    <li>1. 痛点起因：单轮生成为什么搞不定一堂好课？</li>
+    <li>2. 核心架构与 11 步状态机硬闸门</li>
+    <li>3. 史料研习节点的实操：以《独立宣言》的签署日期为例</li>
+  </ul>
+  <div class="cue-strip">
+    <span class="cue-chip">[主讲人切换电脑屏幕，进入 lsflow.net 实际运行系统演示]</span>
+  </div>
+  <div class="slide-note-source" hidden>第 6/10 节｜70–95分钟｜案例一：lsflow.net，把备课判断放进流程
+时间预算：70–95 分钟（25 分钟）
+舞台/互动提示：[主讲人切换电脑屏幕，进入 lsflow.net 实际运行系统演示]
+
+口播提词摘录：
+老师们，欢迎回来！
+
+上半场我们把问题、痛点和底层思辨梳理得非常透彻了。下半场，我们要把目光投向真正的施工现场。我将毫不保留地向大家剖析我自己开发的三个不同技术形态的教学应用，看看那些抽象的思辨，是怎样一步一步在具体的代码和流程中落地的。
+
+第一个案例，是 **`lsflow.net`（历史学科备课工作流平台）**。
+
+在开发这个平台之前，我和很多老师一样，试过用各种通用大模型一键生成教学设计。只要敲下一行字：“请帮我生成一堂统编版九年级上册《西欧庄园》的教学设计”，几秒钟之内，目标、导入、过程、小结、板书一应俱全。
+
+但我相信所有有经验的历史名师都会发现：这样的教案根本无法用于真实的优质课教学！
+
+为什么？因为备课是一项极度复杂的、充满了阶梯式专业推理的心智劳动。一个优秀的老师备课，绝不是从第一句话直接写到最后一句话。他必须先精读课程标准，明确素养要求；接着深挖教材正文与辅助栏目，寻找教学切口；然后确立全课的核心立意；在立意的统领下，精心打造环环相扣的问题链；在每个问题之下，严选具有证明力的史料并进行教学化剪裁；最后才去匹配针对性的学生活动与表现性评价。</div>
+</section>
+<section class="slide" data-slide-index="7" data-testid="presenter-slide-7" hidden>
+  <div class="slide-header">
+    <span class="slide-kicker">SECTION 07 / 10</span>
+    <span class="slide-time-pill">95–115 分钟（20 分钟）</span>
+  </div>
+  <h1 class="slide-title">95–115分钟｜案例二：WPS 网页课件加载项，让呈现少一点摩擦</h1>
+  <ul class="slide-bullets">
+    <li>1. 痛点起因：多媒体交互课件在放映中的“割裂感”</li>
+    <li>2. 工具设计与架构：让网页如原生对象般嵌入幻灯片</li>
+    <li>3. 教师判断与课堂实效：技术退后，史料上前</li>
+  </ul>
+  <div class="cue-strip">
+    <span class="cue-chip">[主讲人切换电脑屏幕，打开 WPS 演示文稿进行实机操作演示]</span>
+  </div>
+  <div class="slide-note-source" hidden>第 7/10 节｜95–115分钟｜案例二：WPS 网页课件加载项，让呈现少一点摩擦
+时间预算：95–115 分钟（20 分钟）
+舞台/互动提示：[主讲人切换电脑屏幕，打开 WPS 演示文稿进行实机操作演示]
+
+口播提词摘录：
+如果说 `lsflow.net` 解决的是课前备课的思维架构问题，那么接下来这个案例，解决的是课堂 45 分钟最真切的**现场呈现摩擦**。
+
+这就是我开发的第二个实用小工具：**WPS 演示互动网页加载项**。
+
+在座的很多骨干老师，平时都喜欢开发或使用一些基于 HTML5、WebGL 或特定网页技术的高交互性历史图谱课件。比如一个可以自由缩放的“中国古代丝绸之路时空动态演进图”，或者一个可以逐层展开文献原件高清单页的互动网页。
+
+这些互动课件在浏览器里跑得非常流畅、非常惊艳。但是，一旦到了公开课或者常态化教学的真实多媒体大屏上，灾难往往就发生了： 你在 WPS 幻灯片里正讲得激情澎湃，讲到这里需要让学生看动态地图了，你必须停下讲课，伸手在键盘上按 `Alt+Tab` 切换窗口，或者把 PPT 最小化，手忙脚乱地在桌面上找浏览器图标；有时候网络卡顿或者分辨率不适配，浏览器窗口弹出来只占了半个屏幕，底下的任务栏露在外面；等学生好不容易看完地图，你又得费劲地切换回 WPS 幻灯片继续放映——原本连贯凝练的课堂气场，就在这三五秒钟极其难堪的操作停顿中，被切得支离破碎！</div>
+</section>
+<section class="slide" data-slide-index="8" data-testid="presenter-slide-8" hidden>
+  <div class="slide-header">
+    <span class="slide-kicker">SECTION 08 / 10</span>
+    <span class="slide-time-pill">115–135 分钟（20 分钟）</span>
+  </div>
+  <h1 class="slide-title">115–135分钟｜案例三：豆包独立对话助手原型，如何让回答进入讨论</h1>
+  <ul class="slide-bullets">
+    <li>1. 痛点起因：公共大模型如何安全、有节制地介入课堂对话？</li>
+    <li>2. 原型机制：占位映射与提问脚手架</li>
+  </ul>
+  <div class="cue-strip">
+    <span class="cue-chip">[主讲人切换电脑屏幕，演示幻灯片放映中召唤独立对话助手的过程]</span>
+  </div>
+  <div class="slide-note-source" hidden>第 8/10 节｜115–135分钟｜案例三：豆包独立对话助手原型，如何让回答进入讨论
+时间预算：115–135 分钟（20 分钟）
+舞台/互动提示：[主讲人切换电脑屏幕，演示幻灯片放映中召唤独立对话助手的过程]
+
+口播提词摘录：
+接下来看第三个案例。这个案例触及了最前沿也最棘手的一个场景：**在课堂全屏放映的历史课上，怎样引入一个独立的大模型对话窗口，并且绝对不让它反客为主？**
+
+这就是我探索的 **豆包独立对话窗口助手原型**。
+
+在实际教学中，很多老师希望在讲到某一历史疑案或重大争议时，把大语言模型的多元解答作为一个“现场信息源”或“批判性对话伙伴”引入课堂。
+
+但如果直接在教室大屏幕上打开网页版对话框，风险非常大： 第一，全屏放映被打断，界面杂乱，对话框上方的各种推荐热搜、历史历史记录极易分散学生注意力； 第二，网络延迟和输入法弹窗极易打乱节奏； 第三，也是最致命的——就是我前面反复强调的“认知碾压”！如果老师不做严格的提示约束，大模型一秒钟蹦出一大篇洋洋洒洒、观点齐全的终极结论，学生看完全部呆住了，课堂讨论瞬间被大模型的标准答案宣判死刑！
+
+为了攻克这个难题，我设计了一套轻量化的原型协同机制：
+
+在大屏幕放映端，我们通过系统级的原生浮窗定位技术，在幻灯片的指定区域（例如右侧三分之一的版面），开辟一个极简、无任何广告与历史干扰的独立纯净对话视窗。&lt;!-- source_id: doubao-presentation-window-prototype --&gt;</div>
+</section>
+<section class="slide" data-slide-index="9" data-testid="presenter-slide-9" hidden>
+  <div class="slide-header">
+    <span class="slide-kicker">SECTION 09 / 10</span>
+    <span class="slide-time-pill">135–145 分钟（10 分钟）</span>
+  </div>
+  <h1 class="slide-title">135–145分钟｜迁移任务：把自己的问题变成一次小应用</h1>
+  <ul class="slide-bullets">
+    <li>好，老师们，讲到这里，三个不同层级的案例已经全景展现在大家面前了。</li>
+    <li>现在，是大家把舞台收回给自己的关键时刻！</li>
+    <li>请大家把开场前写在手边的那张《问题卡》，重新拿起来，平放在桌子正中央。</li>
+  </ul>
+  <div class="cue-strip">
+    <span class="cue-chip">[主讲人投影《教学小应用设计卡（现场迁移版）》模版]</span>
+    <span class="cue-chip">[全场静默实操 5 分钟]</span>
+    <span class="cue-chip">[现场有笔记本或平板电脑的老师，可以当场打开大模型或备课工具，实际测试一段针对自己问题的指令，记录输出与修改；没有带设备的老师，请在卡片上工工整整写下你的完整行动方案。主讲人走下讲台，进行个别巡视与面对面交流指导。]</span>
+    <span class="cue-chip">[巡视结束，主讲人邀请一位初中老师和一位高中老师分享自己的卡片设计，主讲人做精准、建设性的点拨。]</span>
+  </div>
+  <div class="slide-note-source" hidden>第 9/10 节｜135–145分钟｜迁移任务：把自己的问题变成一次小应用
+时间预算：135–145 分钟（10 分钟）
+舞台/互动提示：[主讲人投影《教学小应用设计卡（现场迁移版）》模版] [全场静默实操 5 分钟] [现场有笔记本或平板电脑的老师，可以当场打开大模型或备课工具，实际测试一段针对自己问题的指令，记录输出与修改；没有带设备的老师，请在卡片上工工整整写下你的完整行动方案。主讲人走下讲台，进行个别巡视与面对面交流指导。] [巡视结束，主讲人邀请一位初中老师和一位高中老师分享自己的卡片设计，主讲人做精准、建设性的点拨。]
+
+口播提词摘录：
+好，老师们，讲到这里，三个不同层级的案例已经全景展现在大家面前了。
+
+现在，是大家把舞台收回给自己的关键时刻！
+
+请大家把开场前写在手边的那张《问题卡》，重新拿起来，平放在桌子正中央。
+
+[主讲人投影《教学小应用设计卡（现场迁移版）》模版]
+
+大家看大屏幕，在卡片的下半部分，我为大家设计了四个极其清晰的落地框架： 1. **真实问题（已在开场写好）**：你希望学生达成但目前卡住的那个具体教学动作； 2. **AI 小应用尝试**：你打算把哪一个繁琐或困难的中间步骤，交由 AI 进行辅助？ 3. **教师专业把关点**：输出结果后，你将用哪两条明确的学科依据对它进行审订，防止史实幻觉或认知偏差？ 4. **学生学习证据**：你将在课堂上通过观察学生的哪项具体产出（口头回答、表格对比、探究小论文），来检验这项应用切实促进了深度学习？
+
+针对初中和高中的不同学段，我给大家提供两种差异化的操作支架： **初中历史老师**：建议将应用重心落在**“史料可读性降维与因果关系支架”**上。比如： *第一步问题*：学生在学七年级《北魏孝文帝改革》时，读不懂文言文诏书，无法理解汉化政策对民族交融的深层影响； *第二步应用*：设计 Prompt 让 AI 将文言诏书转写为通俗白话，并保留关键词注音与时代背景注释； *第三步把关*：教师核实白话转写是否准确表达了迁都洛阳与改穿汉服的政治目的，确保没有现代化语义篡改； *第四步学生证据*：学生在课堂学习单的句式框中完成作答：“孝文帝之所以下令……是因为……这促进了……”。 **高中历史老师**：建议将应用重心落在**“多元视角史料比对与解释边界论证”**上。比如： *第一步问题*：学生在学《辛亥革命》时，对资产阶级革命派的妥协性往往只有空洞口号，无法结合具体时空进行同理心解释； *第二步应用*：让 AI 分别从“武昌起义后列强对华中立态度”与“南京临时政府财政极度困窘”两个维度，检索并提炼出两组互为补充的文献线索； *第三步把关*：教师核实引用的海关税款截留数据与外国驻华公使通电是否出自权威档案记录； *第四步学生证据*：学生写出一段 150 字的微历史解释，明确包含“论点—财政/外交证据—对妥协必然性的唯物史观评价”。</div>
+</section>
+<section class="slide" data-slide-index="10" data-testid="presenter-slide-10" hidden>
+  <div class="slide-header">
+    <span class="slide-kicker">SECTION 10 / 10</span>
+    <span class="slide-time-pill">145–150 分钟（5 分钟）</span>
+  </div>
+  <h1 class="slide-title">145–150分钟｜问答与收束</h1>
+  <ul class="slide-bullets">
+    <li>老师们，不知不觉，150 分钟已经接近尾声了。</li>
+    <li>在最后的几分钟里，我们留给现场的互动提问。大家在刚刚的实操中，或者在日常的技术尝试中，有什么最迫切的困惑，欢迎随时提出来。</li>
+    <li>例如，有老师问：“周老师，现在很多学生在家里用手机 AI 软件直接写历史小论文，甚至一键完成历史手抄报，面对这种情况，我们历史老师该怎么应对？” 我会告诉这位老师：“不要去跟学生的作弊技术比赛…</li>
+  </ul>
+  <div class="cue-strip">
+    <span class="cue-chip">[互动答问环节：针对现场 1–2 位老师提出的真实问题进行凝练、深刻的现场回应。]</span>
+  </div>
+  <div class="slide-note-source" hidden>第 10/10 节｜145–150分钟｜问答与收束
+时间预算：145–150 分钟（5 分钟）
+舞台/互动提示：[互动答问环节：针对现场 1–2 位老师提出的真实问题进行凝练、深刻的现场回应。]
+
+口播提词摘录：
+老师们，不知不觉，150 分钟已经接近尾声了。
+
+在最后的几分钟里，我们留给现场的互动提问。大家在刚刚的实操中，或者在日常的技术尝试中，有什么最迫切的困惑，欢迎随时提出来。
+
+[互动答问环节：针对现场 1–2 位老师提出的真实问题进行凝练、深刻的现场回应。] 例如，有老师问：“周老师，现在很多学生在家里用手机 AI 软件直接写历史小论文，甚至一键完成历史手抄报，面对这种情况，我们历史老师该怎么应对？” 我会告诉这位老师：“不要去跟学生的作弊技术比赛围追堵截！当学生一键就能生成小论文时，说明我们传统的作业设计已经被时代淘汰了。我们应该改变作业的质态：不要再考查空洞的结论复述，而是把作业改成‘评析这篇 AI 生成的小论文：找出其中的三处史实硬伤，并从教材中找到一条材料驳斥它’。把机器生成的答案当成靶子，学生就必须真正去阅读、去考订、去辨析。用魔法打败魔法，最好的办法永远是唤醒学生的批判性心智！”
+
+最后，我想用一段话，来作为我们今天这场分享的收束。</div>
+</section>
+<section class="slide" data-slide-index="11" data-testid="presenter-slide-11" hidden>
+  <div class="slide-header">
+    <span class="slide-kicker">PROVENANCE · 溯源核验摘要</span>
+    <span class="slide-time-pill">已核验 13/13</span>
+  </div>
+  <h1 class="slide-title">溯源核验与证明边界摘要（13/13）</h1>
+  <p class="slide-lead">严格区分可证明事实（can_prove）与不可外推边界（cannot_prove），保障问答环节诚实可复核。</p>
+  <div class="meta-grid">
+    <div class="meta-card"><span class="meta-label">来源总数</span><strong class="meta-value">13 条</strong></div>
+    <div class="meta-card"><span class="meta-label">已核验来源</span><strong class="meta-value">13/13</strong></div>
+    <div class="meta-card"><span class="meta-label">待复核来源</span><strong class="meta-value">0 条</strong></div>
+    <div class="meta-card"><span class="meta-label">结构校验错误</span><strong class="meta-value">0 条</strong></div>
+  </div>
+  <ul class="slide-bullets">
+    <li>已公开可定位来源：training-pain-reflection-20260521, training-practice-smoke-20260426, student-dialogue-case-20261018, teacher-student-ai-principle-20261020, lesson-plan-workflow-steps, wps-interactive-web-addon, doubao-presentation-window-prototype, nara-declaration-timeline, jefferson-late-recollection, loc-history-primary-materials, li-hongzhang-quote-edition, wu-yong-gengzi-xishou-congtan, beijing-ai-education-conference-titles</li>
+    <li>待补证 / 限制边界条目：无（全部来源均已完成核验）</li>
+  </ul>
+  <blockquote class="slide-callout">原则：所有 needs_verification 来源仅作个人经验或待核线索说明，严禁升级为已证实史实。</blockquote>
+  <div class="slide-note-source" hidden>溯源提醒：当前来源台账已核验 13/13（结构错误 0）。问答环节如听众追问史料出处或代码版本，请直接对照 sources.yaml 的证明边界诚实作答。</div>
+</section>
+<section class="slide" data-slide-index="12" data-testid="presenter-slide-12" hidden>
+  <div class="slide-header">
+    <span class="slide-kicker">OFFLINE FALLBACK · 断网与实机降级指南</span>
+    <span class="slide-time-pill">15 秒止损切换原则</span>
+  </div>
+  <h1 class="slide-title">现场演示与断网降级速查卡（Offline Fallback Deck）</h1>
+  <p class="slide-lead">本文件零外部 CDN、零后端依赖，可直接在任意浏览器离线打开；实机演示异常时立即按以下预案切入。</p>
+  <div class="meta-grid">
+    <div class="meta-card"><span class="meta-label">现场演练场景数</span><strong class="meta-value">3 个</strong></div>
+    <div class="meta-card"><span class="meta-label">版本漂移状态</span><strong class="meta-value">CLEAN</strong></div>
+    <div class="meta-card"><span class="meta-label">离线流程纸卡</span><strong class="meta-value">/fallback/flow-cards.html</strong></div>
+  </div>
+  <ul class="slide-bullets">
+    <li>lsflow.net（状态：not_run）：若现场网络超时或模型生成中断，主讲人立即按下快捷键切入离线架构图，以预置的缓存数据讲解状态机转换逻辑，话术：“大家看，这就是工程化拆解的优势，即便网络波动，教师脑中的 11 步脚手架依然清晰。”</li>
+    <li>WPS 网页课件加载项（状态：not_run）：“技术省下了这三秒钟的慌乱，我们能做什么？我们把学生带到这幅地图前，引导他们研读空间布局与战役推进的因果关联。若设备不支持动态加载，一键切回静态矢量首帧，绝不翻车。”</li>
+    <li>豆包放映窗口（状态：not_run）：切换至离线高清录屏与静态界面流程纸卡</li>
+  </ul>
+  <blockquote class="slide-callout">应急口播纪律：若现场网络中断、加载项未响应或权限受阻，现场排错不超过 15 秒，直接切入离线静态演示页/流程纸卡并保持核心教学论证不断档。</blockquote>
+  <div class="slide-note-source" hidden>应急降级口播：若现场网络中断、加载项未响应或系统权限弹窗受阻，不现场排错超过 15 秒，直接切入离线高清录屏或静态步骤卡片并继续核心教学论证。</div>
+</section>
+    </div>
+
+    <aside id="speaker-notes-pane" class="notes-pane" data-testid="speaker-notes-pane" aria-label="讲者提词备注">
+      <div class="notes-header">
+        <h2 class="notes-title">讲者提词备注 (Speaker Notes)</h2>
+        <span id="notes-slide-badge" class="notes-meta">01 / 13</span>
+      </div>
+      <pre id="speaker-notes-body" class="notes-body"></pre>
+    </aside>
+  </main>
+
+  <footer class="footer-nav">
+    <div class="nav-group">
+      <button id="btn-prev" class="btn" type="button">← 上一页</button>
+      <span id="slide-counter" class="slide-counter">01 / 13</span>
+      <button id="btn-next" class="btn" type="button">下一页 →</button>
+      <select id="slide-jump" class="slide-select" aria-label="跳转至指定幻灯片">
+<option value="0">01. 应用为王：AI 如何走进历史教学</option>
+<option value="1">02. 0–10分钟｜开场：从一件真实的教学难题开始</option>
+<option value="2">03. 10–25分钟｜培训之后，怎样走进日常</option>
+<option value="3">04. 25–40分钟｜培训议题研判：把关注点落到四个问题</option>
+<option value="4">05. 40–65分钟｜本人思辨：以人为本，应用为王，育人为先</option>
+<option value="5">06. 65–70分钟｜中场休息</option>
+<option value="6">07. 70–95分钟｜案例一：lsflow.net，把备课判断放进流程</option>
+<option value="7">08. 95–115分钟｜案例二：WPS 网页课件加载项，让呈现少一点摩擦</option>
+<option value="8">09. 115–135分钟｜案例三：豆包独立对话助手原型，如何让回答进入讨论</option>
+<option value="9">10. 135–145分钟｜迁移任务：把自己的问题变成一次小应用</option>
+<option value="10">11. 145–150分钟｜问答与收束</option>
+<option value="11">12. 溯源核验与证明边界摘要（13/13）</option>
+<option value="12">13. 现场演示与断网降级速查卡（Offline Fallback Deck）</option>
+      </select>
+    </div>
+    <div class="shortcut-hint">
+      快捷键：<kbd>←</kbd> <kbd>→</kbd> <kbd>Space</kbd> 翻页 · <kbd>N</kbd> 讲者提词 · <kbd>T</kbd> 计时启停 · <kbd>R</kbd> 重置 · <kbd>P</kbd> 暗色/纸面 · 源码 <code>outputs/ai-history-lecture/讲座成稿.md</code> @ <code>6fc25344bdcb</code> (2026-12-22T13:55:30Z)
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+      var TARGET_SECONDS = 9000;
+      var slides = Array.prototype.slice.call(document.querySelectorAll(".slide"));
+      var total = slides.length;
+      var current = 0;
+
+      var progressFill = document.getElementById("progress-fill");
+      var slideCounter = document.getElementById("slide-counter");
+      var notesBadge = document.getElementById("notes-slide-badge");
+      var notesBody = document.getElementById("speaker-notes-body");
+      var slideJump = document.getElementById("slide-jump");
+      var workspace = document.getElementById("workspace");
+      var notesToggle = document.getElementById("notes-toggle");
+      var themeToggle = document.getElementById("theme-toggle");
+      var globalTimerEl = document.getElementById("global-timer");
+      var slideTimerEl = document.getElementById("slide-timer");
+      var timerToggleBtn = document.getElementById("timer-toggle");
+      var timerResetBtn = document.getElementById("timer-reset");
+
+      var timerRunning = false;
+      var globalElapsed = 0;
+      var slideElapsed = 0;
+      var timerHandle = null;
+
+      function pad2(n) {
+        return (n < 10 ? "0" : "") + String(n);
+      }
+
+      function formatClock(totalSecs) {
+        var neg = totalSecs < 0;
+        var abs = Math.abs(Math.floor(totalSecs));
+        var mins = Math.floor(abs / 60);
+        var secs = abs % 60;
+        return (neg ? "-" : "") + pad2(mins) + ":" + pad2(secs);
+      }
+
+      function renderTimers() {
+        var remaining = TARGET_SECONDS - globalElapsed;
+        globalTimerEl.textContent = formatClock(remaining);
+        globalTimerEl.classList.remove("is-warn", "is-over");
+        if (remaining < 0) {
+          globalTimerEl.classList.add("is-over");
+        } else if (remaining <= 900) {
+          globalTimerEl.classList.add("is-warn");
+        }
+        slideTimerEl.textContent = formatClock(slideElapsed);
+      }
+
+      function toggleTimer() {
+        timerRunning = !timerRunning;
+        timerToggleBtn.textContent = timerRunning ? "暂停 (T)" : "开始 (T)";
+        timerToggleBtn.classList.toggle("is-active", timerRunning);
+        if (timerRunning && !timerHandle) {
+          timerHandle = window.setInterval(function () {
+            globalElapsed += 1;
+            slideElapsed += 1;
+            renderTimers();
+          }, 1000);
+        } else if (!timerRunning && timerHandle) {
+          window.clearInterval(timerHandle);
+          timerHandle = null;
+        }
+      }
+
+      function resetTimers() {
+        globalElapsed = 0;
+        slideElapsed = 0;
+        renderTimers();
+      }
+
+      function toggleNotes() {
+        var collapsed = workspace.classList.toggle("notes-collapsed");
+        notesToggle.classList.toggle("is-active", !collapsed);
+      }
+
+      function toggleTheme() {
+        var htmlEl = document.documentElement;
+        var next = htmlEl.getAttribute("data-theme") === "paper" ? "dark" : "paper";
+        htmlEl.setAttribute("data-theme", next);
+        themeToggle.textContent = next === "paper" ? "暗色模式 (P)" : "纸面模式 (P)";
+      }
+
+      function showSlide(index, resetSlideClock) {
+        if (total === 0) return;
+        var clamped = Math.max(0, Math.min(total - 1, index));
+        current = clamped;
+        slides.forEach(function (el, idx) {
+          var active = idx === current;
+          el.classList.toggle("is-active", active);
+          el.hidden = !active;
+        });
+        var label = pad2(current + 1) + " / " + pad2(total);
+        slideCounter.textContent = label;
+        notesBadge.textContent = label;
+        slideJump.value = String(current);
+        progressFill.style.width = (((current + 1) / total) * 100).toFixed(2) + "%";
+
+        var noteSource = slides[current].querySelector(".slide-note-source");
+        notesBody.textContent = noteSource ? noteSource.textContent : "";
+
+        if (resetSlideClock) {
+          slideElapsed = 0;
+          renderTimers();
+        }
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState(null, "", "#slide-" + (current + 1));
+        }
+      }
+
+      document.getElementById("btn-prev").addEventListener("click", function () {
+        showSlide(current - 1, true);
+      });
+      document.getElementById("btn-next").addEventListener("click", function () {
+        showSlide(current + 1, true);
+      });
+      slideJump.addEventListener("change", function (evt) {
+        showSlide(parseInt(evt.target.value, 10) || 0, true);
+      });
+      notesToggle.addEventListener("click", toggleNotes);
+      themeToggle.addEventListener("click", toggleTheme);
+      timerToggleBtn.addEventListener("click", toggleTimer);
+      timerResetBtn.addEventListener("click", resetTimers);
+
+      document.addEventListener("keydown", function (evt) {
+        var tag = evt.target && evt.target.tagName ? evt.target.tagName.toLowerCase() : "";
+        if (tag === "input" || tag === "textarea" || tag === "select") {
+          return;
+        }
+        if (evt.key === "ArrowRight" || evt.key === "PageDown" || evt.key === " " || evt.code === "Space") {
+          evt.preventDefault();
+          showSlide(current + 1, true);
+        } else if (evt.key === "ArrowLeft" || evt.key === "PageUp") {
+          evt.preventDefault();
+          showSlide(current - 1, true);
+        } else if (evt.key === "Home") {
+          evt.preventDefault();
+          showSlide(0, true);
+        } else if (evt.key === "End") {
+          evt.preventDefault();
+          showSlide(total - 1, true);
+        } else if (evt.key === "n" || evt.key === "N") {
+          evt.preventDefault();
+          toggleNotes();
+        } else if (evt.key === "t" || evt.key === "T") {
+          evt.preventDefault();
+          toggleTimer();
+        } else if (evt.key === "r" || evt.key === "R") {
+          evt.preventDefault();
+          resetTimers();
+        } else if (evt.key === "p" || evt.key === "P") {
+          evt.preventDefault();
+          toggleTheme();
+        }
+      });
+
+      var hashMatch = /^#slide-(\d+)$/.exec(window.location.hash || "");
+      var startIdx = hashMatch ? (parseInt(hashMatch[1], 10) - 1) : 0;
+      renderTimers();
+      showSlide(startIdx, false);
+    })();
+  </script>
+</body>
+</html>

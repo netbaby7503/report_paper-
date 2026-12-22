@@ -263,6 +263,51 @@
       color: var(--muted);
     }
 
+    .flow-card-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px 22px;
+      margin-bottom: 24px;
+      background: linear-gradient(135deg, rgba(217, 155, 56, 0.12), rgba(23, 30, 38, 0.96));
+      border: 1px solid rgba(217, 155, 56, 0.42);
+      border-radius: var(--radius);
+    }
+
+    .flow-card-banner h3 {
+      font-size: 16px;
+      margin-bottom: 4px;
+    }
+
+    .flow-card-banner p {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .btn-flow-cards {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      background: var(--surface-elevated);
+      color: #f6c978;
+      border: 1px solid rgba(217, 155, 56, 0.55);
+      font-weight: 700;
+      font-size: 13.5px;
+      padding: 10px 18px;
+      border-radius: 9px;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-flow-cards:hover {
+      background: var(--accent);
+      color: #12161c;
+      border-color: var(--accent);
+    }
+
     .ops-grid {
       display: grid;
       grid-template-columns: 1.15fr 0.85fr;
@@ -398,6 +443,7 @@
         <span><kbd>1</kbd> 进入案例一（lsflow 11步闸门）</span>
         <span><kbd>2</kbd> 进入案例二（WPS 翻页交接）</span>
         <span><kbd>3</kbd> 进入案例三（豆包窗口降级）</span>
+        <span><kbd>4</kbd> 打印流程纸卡（3秒应急SOP）</span>
       </div>
       <span id="check-progress" style="font-family: var(--font-mono); color: #cbd5e1;">核验进度：0 / 5</span>
     </section>
@@ -460,6 +506,14 @@
         </div>
       </article>
     </main>
+
+    <section class="flow-card-banner" aria-label="可打印离线流程纸卡">
+      <div>
+        <h3>可打印 · 离线流程纸卡与 3 秒应急切换卡（KEY [4]）</h3>
+        <p>汇总三类现场演示前置检查、关键话术/交接规则、3 秒故障切换口令与双人协作中场 5 分钟复用核验表，支持 A4 一键打印 / 导出 PDF。</p>
+      </div>
+      <a class="btn-flow-cards" href="flow-cards.html" data-testid="link-flow-cards">打开离线流程纸卡（打印版） →</a>
+    </section>
 
     <section class="ops-grid">
       <div class="panel">
@@ -552,7 +606,8 @@
       const ROUTES = {
         "1": "lsflow-fallback.html",
         "2": "wps-addon-fallback.html",
-        "3": "doubao-window-fallback.html"
+        "3": "doubao-window-fallback.html",
+        "4": "flow-cards.html"
       };
 
       document.addEventListener("keydown", function (event) {

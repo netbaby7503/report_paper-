@@ -21,7 +21,7 @@ from report_paper.audit_engine import (
     run_full_audit,
 )
 from report_paper.corpus_search import DEFAULT_SEARCH_LIMIT, search_internal_corpus
-from report_paper.exporter import build_presenter_bundle
+from report_paper.exporter import build_presenter_bundle, export_offline_presenter_html
 from report_paper.pipeline import (
     delete_project,
     export_project,
@@ -91,6 +91,7 @@ FALLBACK_INDEX_HTML = """<!doctype html>
       <li><a href="/api/rehearsal">/api/rehearsal</a></li>
       <li><a href="/api/projects">/api/projects</a></li>
       <li><a href="/api/export/bundle">/api/export/bundle</a></li>
+      <li><a href="/api/export/presenter-html">/api/export/presenter-html</a></li>
     </ul>
   </main>
 </body>
@@ -550,6 +551,70 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 )
                 return
             self._send_json(bundle)
+            return
+
+        if raw_path == "/api/export/presenter-html":
+            manuscript_param = (query.get("manuscript") or [None])[0]
+            if manuscript_param is not None:
+                manuscript_param = unquote(manuscript_param).strip()
+                if not is_safe_identifier(manuscript_param):
+                    self._send_json(
+                        {"error": "Invalid manuscript identifier"},
+                        status=HTTPStatus.BAD_REQUEST,
+                    )
+                    return
+
+            target_min_raw = (query.get("target_minutes") or [None])[0]
+            target_minutes = 150
+            if target_min_raw is not None:
+                try:
+                    target_minutes = int(target_min_raw)
+                except ValueError:
+                    self._send_json(
+                        {"error": "Query parameter 'target_minutes' must be an integer"},
+                        status=HTTPStatus.BAD_REQUEST,
+                    )
+                    return
+                if target_minutes < 15 or target_minutes > 480:
+                    self._send_json(
+                        {"error": "Query parameter 'target_minutes' must be between 15 and 480"},
+                        status=HTTPStatus.BAD_REQUEST,
+                    )
+                    return
+
+            fmt = ((query.get("format") or ["html"])[0]).strip().lower()
+            if fmt not in {"html", "json"}:
+                self._send_json(
+                    {"error": "Query parameter 'format' must be 'html' or 'json'"},
+                    status=HTTPStatus.BAD_REQUEST,
+                )
+                return
+
+            try:
+                exported = export_offline_presenter_html(
+                    root,
+                    manuscript_id=manuscript_param,
+                    target_minutes=target_minutes,
+                )
+            except FileNotFoundError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.NOT_FOUND)
+                return
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return
+
+            if fmt == "json":
+                self._send_json(exported)
+                return
+
+            self._send_bytes(
+                exported["html"].encode("utf-8"),
+                "text/html; charset=utf-8",
+                extra_headers={
+                    "Content-Disposition": f'attachment; filename="{exported["filename"]}"',
+                    "Cache-Control": "no-store",
+                },
+            )
             return
 
         self._send_json({"error": f"Unknown API endpoint: {raw_path}"}, status=HTTPStatus.NOT_FOUND)

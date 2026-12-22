@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>三类现场演示 · 离线流程纸卡与 3 秒应急切换卡</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #171e26;
+      --surface-elevated: #1e2733;
+      --border: #2c3846;
+      --text: #edf2f7;
+      --muted: #9aa7b8;
+      --accent: #d99b38;
+      --accent-soft: rgba(217, 155, 56, 0.14);
+      --green: #2fb37c;
+      --green-soft: rgba(47, 179, 124, 0.14);
+      --amber: #e69d35;
+      --amber-soft: rgba(230, 157, 53, 0.14);
+      --blue: #5299e6;
+      --blue-soft: rgba(82, 153, 230, 0.14);
+      --red: #e05d5d;
+      --red-soft: rgba(224, 93, 93, 0.14);
+      --radius: 14px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      --font-mono: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background: radial-gradient(circle at 15% 0%, #1b2430 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.55;
+      padding: 24px 28px 48px;
+    }
+
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 14px 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 22px;
+    }
+
+    .toolbar-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .btn-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      text-decoration: none;
+      color: var(--text);
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .btn-back:hover {
+      border-color: var(--accent);
+      background: #243040;
+    }
+
+    .toolbar-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .toolbar-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+
+    .badge-ok {
+      background: var(--green-soft);
+      color: #6ee7b7;
+      border-color: rgba(47, 179, 124, 0.35);
+    }
+
+    .badge-pending {
+      background: var(--amber-soft);
+      color: #fbd38d;
+      border-color: rgba(230, 157, 53, 0.35);
+    }
+
+    .btn-print {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--accent);
+      color: #12161c;
+      border: none;
+      padding: 9px 18px;
+      border-radius: 9px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: filter 0.15s ease;
+    }
+
+    .btn-print:hover { filter: brightness(1.08); }
+
+    .hero-header {
+      margin-bottom: 22px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .kicker {
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    h1 {
+      font-size: 26px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .hero-note {
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .cards-stack {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    @media (max-width: 980px) {
+      .cards-stack { grid-template-columns: 1fr; }
+    }
+
+    .flow-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+
+    .card-tag {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: #f6c978;
+      border: 1px solid rgba(217, 155, 56, 0.35);
+      display: inline-block;
+      margin-bottom: 6px;
+    }
+
+    .flow-card h2 {
+      font-size: 18px;
+      line-height: 1.35;
+    }
+
+    .card-meta {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--muted);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .section-block {
+      background: rgba(11, 15, 20, 0.5);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .section-block h3 {
+      font-size: 13px;
+      font-weight: 700;
+      color: #f6c978;
+      margin-bottom: 8px;
+      letter-spacing: 0.02em;
+    }
+
+    .compact-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12.5px;
+      color: #d7e0ea;
+    }
+
+    .compact-list li {
+      padding-left: 14px;
+      position: relative;
+    }
+
+    .compact-list li::before {
+      content: "▪";
+      color: var(--accent);
+      position: absolute;
+      left: 0;
+    }
+
+    .step-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    @media (max-width: 600px) {
+      .step-grid { grid-template-columns: 1fr; }
+    }
+
+    .step-chip {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+
+    .step-chip strong {
+      display: block;
+      color: var(--text);
+      margin-bottom: 3px;
+      font-size: 12.5px;
+    }
+
+    .step-chip span {
+      color: var(--muted);
+    }
+
+    .failover-box {
+      background: var(--red-soft);
+      border: 1px solid rgba(224, 93, 93, 0.42);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 12.5px;
+    }
+
+    .failover-box h3 {
+      font-size: 13px;
+      font-weight: 700;
+      color: #fca5a5;
+      margin-bottom: 6px;
+    }
+
+    .failover-quote {
+      margin-top: 7px;
+      padding: 8px 10px;
+      border-left: 3px solid var(--accent);
+      background: rgba(15, 20, 25, 0.55);
+      color: #f3f4f6;
+      font-size: 12.5px;
+      border-radius: 0 6px 6px 0;
+    }
+
+    kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 21px;
+      height: 21px;
+      padding: 0 6px;
+      border-radius: 5px;
+      background: #0b0f14;
+      border: 1px solid #485b70;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .card-link-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .card-link-row a {
+      color: #6ee7b7;
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .card-link-row a:hover { text-decoration: underline; }
+
+    .sop-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .sop-table th,
+    .sop-table td {
+      text-align: left;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    .sop-table th {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .print-checklist {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      color: #d7e0ea;
+    }
+
+    .print-checklist li {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+
+    .checkbox-glyph {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: var(--accent);
+      line-height: 1.3;
+    }
+
+    .honest-footer {
+      margin-top: 22px;
+      padding: 14px 18px;
+      border-radius: 12px;
+      background: var(--amber-soft);
+      border: 1px solid rgba(230, 157, 53, 0.35);
+      color: #fde6bd;
+      font-size: 12.5px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* Print-ready A4 styling */
+    @page {
+      size: A4 portrait;
+      margin: 12mm;
+    }
+
+    @media print {
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      body {
+        background: #ffffff !important;
+        color: #111827 !important;
+        padding: 0 !important;
+        font-size: 11pt;
+      }
+
+      .toolbar,
+      .screen-only {
+        display: none !important;
+      }
+
+      .hero-header {
+        border-bottom: 2px solid #111827 !important;
+        margin-bottom: 10mm !important;
+        padding-bottom: 4mm !important;
+      }
+
+      .kicker { color: #92400e !important; }
+      h1 { color: #111827 !important; font-size: 18pt !important; }
+      .hero-note { color: #374151 !important; font-size: 9.5pt !important; }
+
+      .cards-stack {
+        display: block !important;
+      }
+
+      .flow-card {
+        background: #ffffff !important;
+        border: 1.5px solid #1f2937 !important;
+        color: #111827 !important;
+        margin-bottom: 8mm !important;
+        padding: 6mm 7mm !important;
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+
+      .flow-card:nth-child(2) {
+        break-after: page !important;
+        page-break-after: always !important;
+      }
+
+      .card-top {
+        border-bottom: 1px solid #9ca3af !important;
+      }
+
+      .card-tag {
+        background: #fef3c7 !important;
+        color: #92400e !important;
+        border-color: #d97706 !important;
+      }
+
+      .flow-card h2,
+      .step-chip strong { color: #111827 !important; }
+      .card-meta,
+      .step-chip span,
+      .sop-table th { color: #4b5563 !important; }
+
+      .section-block,
+      .step-chip {
+        background: #f9fafb !important;
+        border: 1px solid #d1d5db !important;
+        color: #111827 !important;
+      }
+
+      .section-block h3 { color: #92400e !important; }
+      .compact-list,
+      .print-checklist { color: #1f2937 !important; }
+
+      .failover-box {
+        background: #fef2f2 !important;
+        border: 1px solid #dc2626 !important;
+        color: #111827 !important;
+      }
+
+      .failover-box h3 { color: #991b1b !important; }
+
+      .failover-quote {
+        background: #ffffff !important;
+        color: #111827 !important;
+        border-left: 3px solid #b45309 !important;
+      }
+
+      kbd {
+        background: #f3f4f6 !important;
+        border: 1px solid #4b5563 !important;
+        color: #111827 !important;
+      }
+
+      code {
+        background: #f3f4f6 !important;
+        color: #111827 !important;
+      }
+
+      .card-link-row {
+        border-top: 1px dashed #9ca3af !important;
+        color: #374151 !important;
+      }
+
+      .card-link-row a { color: #111827 !important; }
+
+      .sop-table th,
+      .sop-table td { border-bottom: 1px solid #d1d5db !important; }
+
+      .honest-footer {
+        background: #fffbeb !important;
+        border: 1px solid #d97706 !important;
+        color: #78350f !important;
+        break-inside: avoid !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <nav class="toolbar" aria-label="流程纸卡操作栏">
+      <div class="toolbar-left">
+        <a class="btn-back" href="index.html" data-testid="btn-back-to-hub">← 返回应急总控台</a>
+        <div>
+          <div class="toolbar-title">离线流程纸卡与 3 秒应急切换卡</div>
+          <div class="toolbar-sub">A4 打印友好 · 零外部 CDN 依赖 · 快捷键 <kbd>P</kbd> 打印 / <kbd>H</kbd> 返回总控台</div>
+        </div>
+      </div>
+      <div class="toolbar-actions">
+        <span class="badge badge-ok">4 张纸卡就绪 · 零 CDN</span>
+        <span class="badge badge-pending">真机硬件录屏：待现场采集</span>
+        <button type="button" class="btn-print" id="btn-print-flow-cards" data-testid="btn-print-flow-cards">
+          打印 / 导出 PDF 纸卡
+        </button>
+      </div>
+    </nav>
+
+    <header class="hero-header">
+      <div class="kicker">AI 赋能历史教学 · 150 分钟现场演练纸卡（PRINTABLE FLOW-CARDS）</div>
+      <h1>三类现场演示 · 离线流程纸卡与 3 秒应急切换卡</h1>
+      <p class="hero-note">
+        主讲人手持本纸卡掌控课堂节奏与史料追问，助教/操作员对照 3 秒接管口令与快捷键完成无感切换。全部内容与 <code>offline-fallback/</code> 本地应急包及 <code>rehearsal-evidence.json</code> 保持版本一致。
+      </p>
+    </header>
+
+    <main class="cards-stack">
+      <!-- Card 1 -->
+      <article class="flow-card" data-testid="flow-card-1">
+        <div class="card-top">
+          <div>
+            <span class="card-tag">CARD 01 · 案例一 · 热键 [1]</span>
+            <h2>lsflow.net 11 步确认闸门速查纸卡</h2>
+          </div>
+          <div class="card-meta">
+            模块四（65–85m）<br>
+            锁定 <code>09c6c40</code>
+          </div>
+        </div>
+
+        <div class="section-block">
+          <h3>一、演前前置检查（开场前 &amp; 中场复检）</h3>
+          <ul class="compact-list">
+            <li>确认脱敏演示账号登录态有效，<code>lsflow.net</code> 首页可达（响应 &lt; 3 秒）。</li>
+            <li>核对课题为预设示范课（美国《独立宣言》双史料证明边界），不暴露私有课程记录。</li>
+            <li>后台标签页预热 <code>lsflow-fallback.html</code>，确认断网时可本地零延迟切屏。</li>
+          </ul>
+        </div>
+
+        <div class="section-block">
+          <h3>二、关键步骤 0 / 4 / 6 / 10 演示话术与硬闸门</h3>
+          <div class="step-grid">
+            <div class="step-chip">
+              <strong>步骤 0 · 课标边界锁定</strong>
+              <span>演示“未点击教师确认，下一步按钮物理锁死”——把专业审核做成硬闸门而非口头提醒。</span>
+            </div>
+            <div class="step-chip">
+              <strong>步骤 4 · 课堂立意微调</strong>
+              <span>故意退回 AI 初稿一次，示范“教师改写核心立意 → 重新确认锁定”的人机协作闭环。</span>
+            </div>
+            <div class="step-chip">
+              <strong>步骤 6 · 《独立宣言》双史料边界</strong>
+              <span>追问听众：这份史料<strong>支持什么、不能证明什么</strong>？用证据边界挡住 AI 过度外推。</span>
+            </div>
+            <div class="step-chip">
+              <strong>步骤 10 · 终稿锁定与复盘</strong>
+              <span>导出前复查 11 步留痕，收束金句：“AI 跑流程、教师守闸门，教学立意绝不外包。”</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="failover-box">
+          <h3>三、断网 / 超时（&gt; 8 秒）3 秒切换口令 → <code>lsflow-fallback.html</code></h3>
+          <p><strong>触发动作：</strong>生成转圈超过 8 秒或账号掉线 → 操作员立刻按 <kbd>1</kbd> 切至 <code>lsflow-fallback.html</code>。</p>
+          <div class="failover-quote">
+            <strong>主讲人 3 秒接续口令：</strong>“现场公网出现延迟，我们 3 秒切入同构离线架构演示卡——大家注意，这是本地离线模拟版，我们直接看步骤 4 的立意退回和步骤 6 的《独立宣言》证明边界。”
+          </div>
+        </div>
+
+        <div class="card-link-row">
+          <span>备用文件：<code>lsflow-fallback.html</code></span>
+          <a class="screen-only" href="lsflow-fallback.html">立即打开案例一离线卡 →</a>
+        </div>
+      </article>
+
+      <!-- Card 2 -->
+      <article class="flow-card" data-testid="flow-card-2">
+        <div class="card-top">
+          <div>
+            <span class="card-tag">CARD 02 · 案例二 · 热键 [2] + [F]</span>
+            <h2>WPS 互动网页加载项翻页交接纸卡</h2>
+          </div>
+          <div class="card-meta">
+            模块五（85–105m）<br>
+            <code>v0.3.28</code> / <code>0723982</code>
+          </div>
+        </div>
+
+        <div class="section-block">
+          <h3>一、演前前置检查（WPS 12.1.30324 + 翻页笔）</h3>
+          <ul class="compact-list">
+            <li>核对 WPS Office <code>12.1.30324</code> 已安装且加载项 <code>v0.3.28</code> 处于已注册状态。</li>
+            <li>实按翻页笔“下翻键”一次，确认映射为标准 <code>ArrowRight</code> / <code>PageDown</code> 单步信号。</li>
+            <li>核对 <code>wps-addon-fallback.html</code> 在总控台热键 <kbd>2</kbd> 就绪，静态备用视图热键 <kbd>F</kbd> 可用。</li>
+          </ul>
+        </div>
+
+        <div class="section-block">
+          <h3>二、节拍 1 → 2 → 3 → 下一页 翻页交接规则</h3>
+          <div class="step-grid">
+            <div class="step-chip">
+              <strong>节拍 1 · 原文入场</strong>
+              <span>Slide 1 全屏内嵌网页优先消费首次翻页键，展开《独立宣言》原始史料段落，不误跳下一页。</span>
+            </div>
+            <div class="step-chip">
+              <strong>节拍 2 · 考订批注</strong>
+              <span>第二次翻页留在 Slide 1 内部，高亮关键语句与时代语境差异，引导学生现场辨析。</span>
+            </div>
+            <div class="step-chip">
+              <strong>节拍 3 · 证明边界锁止</strong>
+              <span>第三次翻页到达网页末态（3/3），呈现“可证 / 待外证”双栏结论并准备交接控制权。</span>
+            </div>
+            <div class="step-chip">
+              <strong>末态交接 · 切入 Slide 2</strong>
+              <span>第四次翻页检测到末态标记，平滑交接给 WPS 宿主切换至 Slide 2 课堂方法总结页。</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="failover-box">
+          <h3>三、卡顿 / 焦点丢失 3 秒兜底口令 → 按 <kbd>F</kbd> 或切 <code>wps-addon-fallback.html</code></h3>
+          <p><strong>触发动作：</strong>单次翻页无响应、网页白屏或跨页跳飞 → 操作员按 <kbd>2</kbd> 切至 <code>wps-addon-fallback.html</code>，必要时立即按 <kbd>F</kbd> 锁定零动画静态备用页。</p>
+          <div class="failover-quote">
+            <strong>主讲人 3 秒接续口令：</strong>“全屏加载项焦点被系统打断，我们一键切入全要素静态备用首帧——好工具必须自带零脚本退路，大家继续看这三段史料考订的逻辑递进。”
+          </div>
+        </div>
+
+        <div class="card-link-row">
+          <span>备用文件：<code>wps-addon-fallback.html</code>（静态热键 <kbd>F</kbd>）</span>
+          <a class="screen-only" href="wps-addon-fallback.html">立即打开案例二离线卡 →</a>
+        </div>
+      </article>
+
+      <!-- Card 3 -->
+      <article class="flow-card" data-testid="flow-card-3">
+        <div class="card-top">
+          <div>
+            <span class="card-tag">CARD 03 · 案例三 · 热键 [3]</span>
+            <h2>豆包放映窗口与心跳过期降级纸卡</h2>
+          </div>
+          <div class="card-meta">
+            模块六（105–125m）<br>
+            <code>v2.0.20</code> / <code>41bd9b0</code>
+          </div>
+        </div>
+
+        <div class="section-block">
+          <h3>一、macOS TCC 权限与占位框对齐核查</h3>
+          <ul class="compact-list">
+            <li>演前运行 <code>cua-driver permissions status</code> 与 <code>verify_rehearsal_bundle.py --check-drift</code>，确认 <strong>Accessibility ✅</strong> 与 <strong>Screen Recording ✅</strong> 均未撤销。</li>
+            <li>确认黄金分割课堂排版：<strong>左侧 2/3 锁定李鸿章 / 梁启超原始史料</strong>，<strong>右侧 1/3 预留豆包原生浮窗占位框</strong>，绝不遮挡左屏史料原文。</li>
+            <li>核验进入放映自动吸附定位、退出放映自动隐藏，避免桌面杂窗穿帮。</li>
+          </ul>
+        </div>
+
+        <div class="section-block">
+          <h3>二、心跳过期降级机制与“先思后问再挑刺”节奏</h3>
+          <div class="step-grid">
+            <div class="step-chip">
+              <strong>状态 A · 放映定位中</strong>
+              <span>全屏放映心跳正常（&le; 5000ms），豆包窗口贴合右侧 1/3 占位框实时辅助问答。</span>
+            </div>
+            <div class="step-chip">
+              <strong>状态 B · 退出自动隐藏</strong>
+              <span>退出全屏放映瞬间浮窗立即安全隐藏，保护主讲人桌面与备注视图。</span>
+            </div>
+            <div class="step-chip">
+              <strong>状态 C · 心跳过期（&gt; 5000ms）</strong>
+              <span>WPS 宿主通信超时或断连时，守护进程自动隐藏浮窗并降级至静态讲评，拒绝“僵死浮窗遮屏”。</span>
+            </div>
+            <div class="step-chip">
+              <strong>课堂标注三色口令</strong>
+              <span>全班对 AI 回答逐句挑刺：<strong>材料支持</strong>（绿）/ <strong>待外证</strong>（黄）/ <strong>越界推断</strong>（红）。</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="failover-box">
+          <h3>三、心跳丢失 / 权限异常 3 秒切换口令 → <code>doubao-window-fallback.html</code></h3>
+          <p><strong>触发动作：</strong>心跳超时、浮窗错位或系统弹窗阻断 → 操作员按 <kbd>3</kbd> 切至 <code>doubao-window-fallback.html</code> 演示 4 态安全降级与权限诊断面板。</p>
+          <div class="failover-quote">
+            <strong>主讲人 3 秒接续口令：</strong>“注意看，一旦心跳过期超过 5 秒，系统宁可自动隐藏浮窗也绝不遮挡左屏史料——我们切到离线状态卡复盘安全降级逻辑，全班继续用左屏原始文献给 AI 挑刺。”
+          </div>
+        </div>
+
+        <div class="card-link-row">
+          <span>备用文件：<code>doubao-window-fallback.html</code></span>
+          <a class="screen-only" href="doubao-window-fallback.html">立即打开案例三离线卡 →</a>
+        </div>
+      </article>
+
+      <!-- Card 4 -->
+      <article class="flow-card" data-testid="flow-card-4">
+        <div class="card-top">
+          <div>
+            <span class="card-tag">CARD 04 · 协同 SOP · 热键 [4]</span>
+            <h2>双人协作分工卡（3 秒接管 SOP + 中场 5 分钟核验表）</h2>
+          </div>
+          <div class="card-meta">
+            全场护航<br>
+            中场 60–65m
+          </div>
+        </div>
+
+        <div class="section-block">
+          <h3>一、主讲人 vs 助教 / 操作员 · 3 秒接管 SOP</h3>
+          <table class="sop-table">
+            <thead>
+              <tr>
+                <th>时序</th>
+                <th>主讲人（控场与学科主线）</th>
+                <th>助教 / 操作员（技术切换与兜底）</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>T+0s</strong></td>
+                <td>察觉超时(&gt;8s)/卡顿/错位，保持眼神面向听众不低头排错</td>
+                <td>按阈值判定故障类型，准备切换总控台窗口</td>
+              </tr>
+              <tr>
+                <td><strong>T+1s</strong></td>
+                <td>给出单手轻压手势或口播“切备用视角”信号</td>
+                <td>直接按热键 <kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> 进入对应离线卡（WPS 叠加 <kbd>F</kbd>）</td>
+              </tr>
+              <tr>
+                <td><strong>T+2s</strong></td>
+                <td>诚实声明“当前为离线架构演示版”，不冒充真机结果</td>
+                <td>定位到对应步骤/节拍/降级态，确保大屏字号清晰可读</td>
+              </tr>
+              <tr>
+                <td><strong>T+3s</strong></td>
+                <td>无缝回归史料证明边界与课堂追问，零冷场</td>
+                <td>记录故障时间点与切换耗时（秒），赛后写入演练日志</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="section-block">
+          <h3>二、中场 5 分钟（60–65m）复用核验表（可打印勾选）</h3>
+          <ul class="print-checklist">
+            <li><span class="checkbox-glyph">□</span><span><strong>1. 离线总控台快检：</strong>本地打开 <code>offline-fallback/index.html</code>，实测热键 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> 均可 1 秒切入。</span></li>
+            <li><span class="checkbox-glyph">□</span><span><strong>2. 案例一预热：</strong>确认 <code>lsflow.net</code> 脱敏账号在线，否则提前停在 <code>lsflow-fallback.html</code> 待命。</span></li>
+            <li><span class="checkbox-glyph">□</span><span><strong>3. 案例二预热：</strong>测试翻页笔下翻 1 次映射正常，并确认 <code>wps-addon-fallback.html</code> 热键 <kbd>F</kbd> 静态首帧正常。</span></li>
+            <li><span class="checkbox-glyph">□</span><span><strong>4. 案例三预热：</strong>确认 macOS 辅助功能 / 屏幕录制权限已开启，豆包占位框不遮挡左屏史料。</span></li>
+            <li><span class="checkbox-glyph">□</span><span><strong>5. 环境漂移自检：</strong>运行 <code>python3 -B tools/verify_rehearsal_bundle.py --check-drift</code>，确认 <code>CLEAN</code>（无系统/权限/30天过期漂移）。</span></li>
+          </ul>
+        </div>
+
+        <div class="card-link-row">
+          <span>漂移命令：<code>python3 -B tools/verify_rehearsal_bundle.py --check-drift</code></span>
+          <a class="screen-only" href="index.html">返回离线应急总控台 →</a>
+        </div>
+      </article>
+    </main>
+
+    <footer class="honest-footer">
+      <span>
+        <strong>诚实证据边界：</strong>本流程纸卡与离线应急包仅保障断网/故障 3 秒接管与演练复核（<code>offline_ready: true</code>），真实教室 WPS / 豆包全屏投影与翻页笔硬件录屏仍处于 <code>pending_live_hardware_recording</code>（待现场硬件采集），绝不以离线模拟替代真机验收。
+      </span>
+      <span>路径：<code>outputs/ai-history-lecture/offline-fallback/flow-cards.html</code></span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const printBtn = document.getElementById("btn-print-flow-cards");
+      if (printBtn) {
+        printBtn.addEventListener("click", function () {
+          window.print();
+        });
+      }
+
+      const ROUTES = {
+        "1": "lsflow-fallback.html",
+        "2": "wps-addon-fallback.html",
+        "3": "doubao-window-fallback.html",
+        "h": "index.html",
+        "H": "index.html"
+      };
+
+      document.addEventListener("keydown", function (event) {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        const tag = (event.target && event.target.tagName) || "";
+        if (tag === "INPUT" || tag === "TEXTAREA") return;
+        if (event.key === "p" || event.key === "P") {
+          event.preventDefault();
+          window.print();
+          return;
+        }
+        if (ROUTES[event.key]) {
+          window.location.href = ROUTES[event.key];
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

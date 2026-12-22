@@ -82,7 +82,7 @@
         </div>
         <div class="sidebar-colophon">
           <span>周老师教研写作编排系统</span>
-          <span class="mono">v0.4.3 · Local</span>
+          <span class="mono">v0.5.0 · Local</span>
         </div>
       </div>
     </aside>
@@ -156,7 +156,10 @@
         <span class="tp-doc-title" id="tp-title">讲座成稿</span>
       </div>
       <div class="tp-controls">
-        <select class="tp-select" id="tp-section-select" aria-label="跳转章节"></select>
+        <div class="tp-control-group" role="group" aria-label="章节跳转">
+          <select class="tp-select" id="tp-section-select" aria-label="跳转章节"></select>
+          <button class="tp-btn tp-btn-next" id="tp-btn-next-section" type="button" data-testid="btn-tp-next-section" aria-label="切换至下一章节">下一章节 (Next)</button>
+        </div>
         <div class="tp-control-group" role="group" aria-label="字号调节">
           <button class="tp-btn" id="tp-font-down" type="button" aria-label="减小字号">A−</button>
           <button class="tp-btn" id="tp-font-up" type="button" aria-label="增大字号">A+</button>
@@ -168,9 +171,18 @@
             <input type="range" id="tp-speed" min="1" max="8" value="3" aria-label="滚动速度">
           </label>
         </div>
-        <div class="tp-timer-box" aria-label="演讲计时器">
-          <span class="mono" id="tp-timer">00:00</span>
+        <div class="tp-timer-box tp-dual-timer" aria-label="双层级演讲计时器">
+          <div class="tp-clock-chip tp-clock-global" title="全程总计时 / 目标总时长">
+            <span class="tp-clock-label">全程</span>
+            <span class="mono tp-clock-value" id="tp-timer" data-testid="tp-global-timer">00:00 / 150:00</span>
+          </div>
+          <div class="tp-clock-chip tp-clock-segment" title="当前章节计时 / 本节预算时长">
+            <span class="tp-clock-label" id="tp-segment-label">本节</span>
+            <span class="mono tp-clock-value" id="tp-segment-timer" data-testid="tp-segment-timer">00:00 / 15:00</span>
+          </div>
+          <span class="tp-drift-badge is-on-track" id="tp-drift-badge" data-testid="tp-drift-badge" role="status" aria-live="polite">节奏正常 · ON PACE</span>
           <button class="tp-btn tp-btn-ghost" id="tp-btn-reset" type="button" title="重置计时与位置">重置</button>
+          <button class="tp-btn tp-btn-export" id="tp-btn-export-timing" type="button" data-testid="btn-export-rehearsal-timing" title="导出试讲计时 JSON">导出试讲计时 JSON</button>
         </div>
         <button class="tp-btn tp-btn-exit" id="tp-btn-exit" type="button" data-testid="btn-exit-teleprompter" aria-label="退出提词器模式">退出提词器 (ESC)</button>
       </div>

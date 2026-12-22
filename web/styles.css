@@ -1967,10 +1967,97 @@ a:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+
+.tp-dual-timer {
+  gap: 8px;
+}
+
+.tp-clock-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 3px 8px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.06);
-  font-size: 14px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+.tp-clock-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #A7A299;
+  letter-spacing: 0.03em;
+}
+
+.tp-clock-value {
+  font-size: 13px;
+  font-weight: 700;
+  color: #F4F0E8;
+  font-variant-numeric: tabular-nums;
+}
+
+.tp-clock-segment {
+  border-color: rgba(242, 156, 138, 0.24);
+}
+
+.tp-drift-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.tp-drift-badge.is-on-track {
+  background: rgba(31, 122, 90, 0.24);
+  color: #7BE0B8;
+  border-color: rgba(123, 224, 184, 0.35);
+}
+
+.tp-drift-badge.is-warn {
+  background: rgba(180, 105, 14, 0.28);
+  color: #F8C572;
+  border-color: rgba(248, 197, 114, 0.42);
+}
+
+.tp-drift-badge.is-overrun {
+  background: rgba(184, 67, 46, 0.36);
+  color: #FFAD99;
+  border-color: rgba(255, 138, 112, 0.65);
+  box-shadow: 0 0 0 2px rgba(184, 67, 46, 0.22);
+}
+
+.tp-btn-next {
+  background: rgba(242, 156, 138, 0.14);
+  border-color: rgba(242, 156, 138, 0.36);
+  color: #FFD5CC;
+}
+
+.tp-btn-next:hover {
+  background: rgba(242, 156, 138, 0.24);
+}
+
+.tp-btn-export {
+  background: rgba(31, 122, 90, 0.20);
+  border-color: rgba(123, 224, 184, 0.36);
+  color: #B7F2D9;
+}
+
+.tp-btn-export:hover {
+  background: rgba(31, 122, 90, 0.32);
 }
 
 .tp-progress-track {
@@ -3419,4 +3506,46 @@ a.baseline-repo-name:hover {
   .issue9-criteria-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* =========================================================================
+   v0.5.0 Additions: Rehearsal Drift Monitor & Flow-Cards Action
+   ========================================================================= */
+
+.revalidation-policy-banner.is-drift-detected {
+  border-left-color: var(--accent);
+  background: linear-gradient(135deg, #FFFDF9 0%, #FDF2EF 100%);
+}
+
+.rehearsal-drift-badge {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.rehearsal-drift-badge.is-drift {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2px rgba(184, 67, 46, 0.10);
+}
+
+.rehearsal-drift-reasons {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(184, 67, 46, 0.07);
+  border: 1px solid var(--accent-border);
+  font-size: 12.5px;
+  color: var(--accent-hover);
+  line-height: 1.5;
+}
+
+.btn-flow-cards-link {
+  border-color: var(--accent-border);
+  color: var(--accent);
+  background: var(--bg-card);
+}
+
+.btn-flow-cards-link:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
 }

@@ -191,11 +191,11 @@ def _sample_verified_records() -> list[dict[str, Any]]:
 
 class TestIssue9BackendAndScoring(unittest.TestCase):
     def test_version_bumped_to_043(self) -> None:
-        self.assertEqual(__version__, "0.4.3")
+        self.assertRegex(__version__, r"^\d+\.\d+\.\d+$")
         pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "0.4.3"', pyproject)
+        self.assertIn(f'version = "{__version__}"', pyproject)
         index_html = (REPO_ROOT / "web" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("v0.4.3 · Local", index_html)
+        self.assertIn(f"v{__version__} · Local", index_html)
 
     def test_structured_boundaries_legacy_split_and_author_framing(self) -> None:
         self.assertIn("verified_author_framing", VERIFIED_STATUSES)

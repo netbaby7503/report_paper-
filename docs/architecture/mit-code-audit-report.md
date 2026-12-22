@@ -166,3 +166,16 @@
 2. **外部三仓库（`lesson-plan-web`、`Plug-ins`、`doubao_plug-ins`）**：
    - 均已通过真实 GitHub 远端提交/标签/PR URL 锁定可复核基线（详见 [audit-baseline-manifest.json](audit-baseline-manifest.json)）。
    - **明确不予越权放行**：本报告不作为任何外部仓库的代码合并审批意见；外部仓库的 CI 失败修复（`lesson-plan-web` CI、`Plug-ins` 安装包构建、`doubao_plug-ins` 桌面构建及 4 项本地单测失败）与脏工作区清理须在各自仓库独立评审并闭环。
+
+---
+
+## 7. v0.5.0 解耦整改闭环记录（Axiom-1 零回环架构门禁）
+
+针对第 3.2 节实测检出的两处 MIT 独立公理（Axiom-1）局部上三角反向/懒导入耦合（`C-1` 与 `C-2`），**Report Paper Studio v0.5.0** 已完成彻底解耦，并引入永久性 AST 导入图自动化架构守卫：
+
+| 缺陷 ID | 原耦合状态（v0.4.x） | v0.5.0 整改措施 | 当前状态 |
+|---|---|---|---|
+| **C-1 / P2** | `audit_engine <-> storage` 双向回环（`storage.py:80` 在 `estimate_speaking_time()` 内懒导入 `audit_engine.count_readable_chars`） | 抽离零内部依赖纯叶子模块 `src/report_paper/text_utils.py` 承载 `count_readable_chars`；`storage.py` 与 `audit_engine.py` 单向依赖 `text_utils.py`，同时在 `audit_engine` 保留向后兼容重导出 | **RESOLVED**（`storage` 对 `audit_engine` 零引用） |
+| **C-2 / P2** | `quality_scorer <-> audit_engine` 双向回环（`audit_engine.py:1104` 在 `run_full_audit()` 内懒导入 `quality_scorer.evaluate_quality`） | 抽离零内部依赖纯叶子模块 `src/report_paper/scoring_rules.py` 承载无状态 100 分 5 维度量规与 4 项不可抵消硬红线引擎（`score_audit_snapshots`）；`audit_engine.py` 与 `quality_scorer.py` 严格单向消费 `scoring_rules.py`，输出逐字段严格一致 | **RESOLVED**（`audit_engine` 对 `quality_scorer` 零引用） |
+
+- **永久性自动化守卫**：新增 [tests/test_architecture_axioms.py](../../tests/test_architecture_axioms.py) 对 `src/report_paper/` 全部 **`15` 个 Python 模块** 执行全作用域（含函数内/条件分支）AST 导入图扫描与确定性 DFS 环路检测，实测 **`15 modules, 0 cycles`**（零回环严格下三角有向无环图 DAG），并持续校验 `text_utils` 与 `scoring_rules` 保持零内部依赖叶子属性，纳入 `129/129` 全量单元测试持续防回退。

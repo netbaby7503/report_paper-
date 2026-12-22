@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from verify_rehearsal_bundle import (  # noqa: E402
     BUNDLE_REL_DIR,
     EVIDENCE_REL_PATH,
+    check_revalidation_drift,
     main,
     verify_bundle,
 )
@@ -264,6 +265,166 @@ class VerifyRehearsalBundleTests(unittest.TestCase):
         self.assertIn("PASS", buf_text.getvalue())
         self.assertIn("3/3", buf_text.getvalue())
         self.assertIn("6/6", buf_text.getvalue())
+
+    def test_flow_cards_checksum_zero_cdn_and_required_testids(self) -> None:
+        result = verify_bundle(ROOT)
+        self.assertEqual(result["status"], "PASS", result["errors"])
+        flow_cards = result.get("flow_cards")
+        self.assertIsInstance(flow_cards, dict)
+        self.assertEqual(flow_cards["status"], "PASS")
+        self.assertEqual(flow_cards["path"], "flow-cards.html")
+        self.assertEqual(flow_cards["cdn_leaks"], [])
+        self.assertEqual(flow_cards["missing_testids"], [])
+        self.assertEqual(len(flow_cards["sha256"]), 64)
+        self.assertGreater(flow_cards["bytes"], 0)
+
+        # Tampering flow-cards.html must fail SHA-256 verification
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            bundle_dir = self._copy_bundle_to_temp(tmp_root, include_evidence=True)
+            fc_file = bundle_dir / "flow-cards.html"
+            fc_file.write_text(fc_file.read_text(encoding="utf-8") + "\n<!-- tampered -->\n", encoding="utf-8")
+            tampered_res = verify_bundle(tmp_root)
+            self.assertEqual(tampered_res["status"], "FAIL")
+            self.assertEqual(tampered_res["flow_cards"]["status"], "FAIL")
+            self.assertTrue(
+                any("SHA-256 mismatch" in err and "flow-cards.html" in err for err in tampered_res["errors"]),
+                tampered_res["errors"],
+            )
+
+        # Injecting an external CDN link even with updated hash must still fail
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            bundle_dir = self._copy_bundle_to_temp(tmp_root, include_evidence=True)
+            fc_file = bundle_dir / "flow-cards.html"
+            injected = fc_file.read_text(encoding="utf-8").replace(
+                "</head>",
+                '  <link rel="stylesheet" href="https://cdn.example.invalid/print.css">\n</head>',
+                1,
+            )
+            raw = injected.encode("utf-8")
+            fc_file.write_bytes(raw)
+            manifest_path = bundle_dir / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["flow_cards"]["sha256"] = hashlib.sha256(raw).hexdigest()
+            manifest["flow_cards"]["bytes"] = len(raw)
+            manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+
+            cdn_res = verify_bundle(tmp_root)
+            self.assertEqual(cdn_res["status"], "FAIL")
+            self.assertEqual(cdn_res["flow_cards"]["status"], "FAIL")
+            self.assertTrue(
+                any("external CDN dependency" in err and "flow-cards.html" in err for err in cdn_res["errors"]),
+                cdn_res["errors"],
+            )
+
+    def test_check_revalidation_drift_clean_on_matching_live_env(self) -> None:
+        matching_env = {
+            "platform": "Darwin",
+            "os_version": "27.2.1",
+            "accessibility_granted": True,
+            "screen_recording_granted": True,
+            "wps_office_detected": True,
+            "today": "2026-12-22",
+        }
+        drift = check_revalidation_drift(ROOT, live_env=matching_env)
+        self.assertEqual(drift["drift_status"], "CLEAN", drift)
+        self.assertEqual(drift["drifted_checks"], [])
+        checks_by_id = {c["id"]: c for c in drift["drift_checks"]}
+        self.assertEqual(
+            set(checks_by_id.keys()),
+            {
+                "os_version_check",
+                "tcc_permissions_check",
+                "wps_presence_check",
+                "evidence_age_check",
+                "pinned_commit_check",
+            },
+        )
+        for cid, chk in checks_by_id.items():
+            self.assertEqual(chk["status"], "PASS", f"{cid}: {chk}")
+
+    def test_check_revalidation_drift_detects_os_tcc_and_age_drift(self) -> None:
+        base_env = {
+            "platform": "Darwin",
+            "os_version": "27.2.1",
+            "accessibility_granted": True,
+            "screen_recording_granted": True,
+            "wps_office_detected": True,
+            "today": "2026-12-22",
+        }
+
+        # 1. OS version changed -> REVALIDATION_REQUIRED
+        os_drift = check_revalidation_drift(ROOT, live_env={**base_env, "os_version": "28.0.0"})
+        self.assertEqual(os_drift["drift_status"], "REVALIDATION_REQUIRED")
+        self.assertIn("os_version_check", os_drift["drifted_checks"])
+
+        # 2. TCC permission revoked -> REVALIDATION_REQUIRED
+        tcc_drift = check_revalidation_drift(
+            ROOT,
+            live_env={**base_env, "screen_recording_granted": False},
+        )
+        self.assertEqual(tcc_drift["drift_status"], "REVALIDATION_REQUIRED")
+        self.assertIn("tcc_permissions_check", tcc_drift["drifted_checks"])
+
+        # 3. Evidence age exceeds max_validity_days (30 days) -> REVALIDATION_REQUIRED
+        age_drift = check_revalidation_drift(ROOT, live_env={**base_env, "today": "2027-02-05"})
+        self.assertEqual(age_drift["drift_status"], "REVALIDATION_REQUIRED")
+        self.assertIn("evidence_age_check", age_drift["drifted_checks"])
+
+        # 4. Graceful SKIP on non-macOS when host probes return None
+        non_mac = check_revalidation_drift(
+            ROOT,
+            live_env={
+                "platform": "Linux",
+                "os_version": None,
+                "accessibility_granted": None,
+                "screen_recording_granted": None,
+                "wps_office_detected": None,
+                "today": "2026-12-22",
+            },
+        )
+        self.assertEqual(non_mac["drift_status"], "CLEAN")
+        non_mac_map = {c["id"]: c["status"] for c in non_mac["drift_checks"]}
+        self.assertEqual(non_mac_map["os_version_check"], "SKIP")
+        self.assertEqual(non_mac_map["tcc_permissions_check"], "SKIP")
+        self.assertEqual(non_mac_map["wps_presence_check"], "SKIP")
+        self.assertEqual(non_mac_map["evidence_age_check"], "PASS")
+        self.assertEqual(non_mac_map["pinned_commit_check"], "PASS")
+
+    def test_cli_check_drift_json_schema_and_exit_code(self) -> None:
+        buf_json = io.StringIO()
+        with contextlib.redirect_stdout(buf_json):
+            rc_json = main(["--check-drift", "--json"])
+        self.assertEqual(rc_json, 0)
+        parsed = json.loads(buf_json.getvalue())
+        self.assertEqual(parsed["status"], "PASS")
+        self.assertEqual(parsed["drift_status"], "CLEAN")
+        self.assertIsInstance(parsed["drift_checks"], list)
+        self.assertEqual(len(parsed["drift_checks"]), 5)
+        for chk in parsed["drift_checks"]:
+            self.assertIn(chk["status"], {"PASS", "DRIFT", "SKIP"})
+            self.assertIn("id", chk)
+            self.assertIn("detail", chk)
+        self.assertEqual(parsed["flow_cards"]["status"], "PASS")
+
+        # Expired evidence on temp repo must cause CLI --check-drift --json to exit 1
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            self._copy_bundle_to_temp(tmp_root, include_evidence=True)
+            ev_path = tmp_root / EVIDENCE_REL_PATH
+            ev = json.loads(ev_path.read_text(encoding="utf-8"))
+            ev["updated_at"] = "2026-01-01"
+            ev_path.write_text(json.dumps(ev, ensure_ascii=False, indent=2), encoding="utf-8")
+
+            buf_fail = io.StringIO()
+            with contextlib.redirect_stdout(buf_fail):
+                rc_fail = main(["--repo-root", str(tmp_root), "--check-drift", "--json"])
+            self.assertEqual(rc_fail, 1)
+            fail_parsed = json.loads(buf_fail.getvalue())
+            self.assertEqual(fail_parsed["drift_status"], "REVALIDATION_REQUIRED")
+            age_chk = next(c for c in fail_parsed["drift_checks"] if c["id"] == "evidence_age_check")
+            self.assertEqual(age_chk["status"], "DRIFT")
 
 
 if __name__ == "__main__":

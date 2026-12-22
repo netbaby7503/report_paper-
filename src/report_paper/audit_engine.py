@@ -11,11 +11,29 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from report_paper.roles_registry import discover_manuscripts, discover_roles
+from report_paper.roles_registry import (
+    discover_manuscripts,
+    discover_roles,
+    load_roles_manifest,
+)
+from report_paper.scoring_rules import score_audit_snapshots
 from report_paper.storage import (
     RESERVED_PROJECT_FILENAMES,
     load_rehearsal_logs,
     load_source_verifications,
+)
+from report_paper.text_utils import (
+    BLOCKQUOTE_MARKER_RE,
+    FENCED_BLOCK_RE,
+    HEADING_MARKUP_RE,
+    HORIZONTAL_RULE_RE,
+    HTML_TAG_RE,
+    INLINE_LINK_RE,
+    LIST_MARKER_RE,
+    MARKDOWN_DECORATION_RE,
+    STAGE_CUE_RE,
+    count_readable_chars,
+    readable_text,
 )
 
 HEADING_RE = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
@@ -28,15 +46,6 @@ DURATION_RE = re.compile(
     r"(?:[（(\[【]\s*|\b|[:：｜|]\s*)(?P<minutes>\d+(?:\.\d+)?)\s*(?:分钟|分|min(?:utes?)?)(?:\s*[）)\]】]|\b)",
     re.IGNORECASE,
 )
-FENCED_BLOCK_RE = re.compile(r"(?ms)^\s*```[^\n]*\n.*?^\s*```\s*$")
-INLINE_LINK_RE = re.compile(r"!?(?:\[([^\]]*)\])\(([^)]*)\)")
-HTML_TAG_RE = re.compile(r"</?(?:br|p|div|span|em|strong)(?:\s[^>]*)?>", re.I)
-STAGE_CUE_RE = re.compile(r"\[[^\]]*\]", re.S)
-HEADING_MARKUP_RE = re.compile(r"^\s{0,3}#{1,6}\s+.*$", re.M)
-HORIZONTAL_RULE_RE = re.compile(r"(?m)^\s*(?:[-*_]\s*){3,}$")
-LIST_MARKER_RE = re.compile(r"(?m)^\s*(?:[-*+]|\d+[.)])\s+")
-BLOCKQUOTE_MARKER_RE = re.compile(r"(?m)^\s{0,3}>\s?")
-MARKDOWN_DECORATION_RE = re.compile(r"(?:\*\*|__|~~|`|\*|_)")
 
 VERIFIED_STATUSES = {
     "verified",
@@ -82,23 +91,33 @@ def get_git_commit_sha(repo_root: Path) -> str:
     return "unknown"
 
 
-def readable_text(markdown: str) -> str:
-    """Strip Markdown structure and stage cues while retaining spoken prose."""
-    text = FENCED_BLOCK_RE.sub("\n", markdown)
-    text = INLINE_LINK_RE.sub(lambda match: match.group(1), text)
-    text = STAGE_CUE_RE.sub(" ", text)
-    text = HEADING_MARKUP_RE.sub("\n", text)
-    text = HORIZONTAL_RULE_RE.sub("\n", text)
-    text = HTML_TAG_RE.sub(" ", text)
-    text = LIST_MARKER_RE.sub("", text)
-    text = BLOCKQUOTE_MARKER_RE.sub("", text)
-    text = MARKDOWN_DECORATION_RE.sub("", text)
-    return text
+def find_primary_manuscript_text(
+    repo_root: Path,
+    manuscripts: list[dict[str, Any]] | None = None,
+) -> tuple[str, str]:
+    """Load the primary lecture manuscript content for style/pacing checks."""
+    root = repo_root.resolve()
+    preferred = [
+        root / "outputs" / "ai-history-lecture" / "讲座成稿.md",
+        root / "outputs" / "ai-history-lecture" / "讲座成稿_重庆赛课优化版.md",
+    ]
+    for path in preferred:
+        if path.is_file():
+            try:
+                return path.relative_to(root).as_posix(), path.read_text(encoding="utf-8")
+            except OSError:
+                continue
 
-
-def count_readable_chars(markdown: str) -> int:
-    """Count non-whitespace Unicode codepoints in readable prose."""
-    return sum(1 for ch in readable_text(markdown) if not ch.isspace())
+    items = manuscripts if manuscripts is not None else discover_manuscripts(root)
+    for item in items:
+        if item.get("category") == "manuscript":
+            candidate = root / item["path"]
+            if candidate.is_file():
+                try:
+                    return item["path"], candidate.read_text(encoding="utf-8")
+                except OSError:
+                    continue
+    return "", ""
 
 
 def _segment_body_end(
@@ -1220,12 +1239,17 @@ def inspect_offline_fallback(repo_root: Path) -> dict[str, Any]:
                 seen_urls.add(normalized["url"])
                 screenshots.append(normalized)
 
+    flow_cards_available = (fallback_dir / "flow-cards.html").is_file()
+    flow_cards_url = "/fallback/flow-cards.html" if flow_cards_available else None
+
     return {
         "dir_exists": fallback_dir.is_dir(),
         "manifest_exists": manifest_exists,
         "manifest_valid": manifest_valid,
         "hub_available": hub_path.is_file(),
         "hub_url": "/fallback/index.html",
+        "flow_cards_available": flow_cards_available,
+        "flow_cards_url": flow_cards_url,
         "decks_ready": decks_ready,
         "decks_total": len(FALLBACK_CASE_FILES),
         "cases": cases_info,
@@ -1234,6 +1258,102 @@ def inspect_offline_fallback(repo_root: Path) -> dict[str, Any]:
         "_manifest_revalidation_policy": manifest_data.get("revalidation_policy"),
         "_manifest_environment_snapshot": manifest_data.get("environment_snapshot"),
     }
+
+
+def _check_rehearsal_drift(repo_root: Path) -> tuple[str, list[dict[str, Any]]]:
+    """Probe tools/verify_rehearsal_bundle.py --check-drift --json safely."""
+    verify_script = repo_root / "tools" / "verify_rehearsal_bundle.py"
+    if not verify_script.is_file():
+        return "UNKNOWN", []
+
+    try:
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                str(verify_script),
+                "--repo-root",
+                str(repo_root),
+                "--check-drift",
+                "--json",
+            ],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "UNKNOWN", []
+
+    stdout_text = proc.stdout.strip()
+    if not stdout_text:
+        return "UNKNOWN", []
+
+    try:
+        parsed = json.loads(stdout_text)
+    except json.JSONDecodeError:
+        return "UNKNOWN", []
+
+    if not isinstance(parsed, dict):
+        return "UNKNOWN", []
+
+    has_drift_keys = any(
+        key in parsed
+        for key in (
+            "drift_status",
+            "drift_checks",
+            "drift",
+            "drift_detected",
+            "revalidation_required",
+        )
+    )
+    if not has_drift_keys:
+        return "UNKNOWN", []
+
+    drift_obj = parsed.get("drift") if isinstance(parsed.get("drift"), dict) else {}
+    raw_status = parsed.get("drift_status")
+    if raw_status is None:
+        raw_status = drift_obj.get("status")
+
+    raw_checks = parsed.get("drift_checks")
+    if not isinstance(raw_checks, list):
+        raw_checks = drift_obj.get("checks") if isinstance(drift_obj.get("checks"), list) else []
+    checks: list[dict[str, Any]] = [
+        item if isinstance(item, dict) else {"detail": str(item)} for item in raw_checks
+    ]
+
+    status_token = str(raw_status or "").strip().upper()
+    if status_token in {"CLEAN", "PASS", "OK", "NONE", "NO_DRIFT", "SYNCED"}:
+        drift_status = "CLEAN"
+    elif status_token in {
+        "REVALIDATION_REQUIRED",
+        "DRIFT",
+        "DRIFT_DETECTED",
+        "STALE",
+        "WARN",
+        "FAIL",
+        "REQUIRED",
+    }:
+        drift_status = "REVALIDATION_REQUIRED"
+    elif (
+        parsed.get("revalidation_required") is True
+        or parsed.get("drift_detected") is True
+        or drift_obj.get("revalidation_required") is True
+        or drift_obj.get("drift_detected") is True
+    ):
+        drift_status = "REVALIDATION_REQUIRED"
+    elif (
+        parsed.get("revalidation_required") is False
+        or parsed.get("drift_detected") is False
+        or drift_obj.get("revalidation_required") is False
+        or drift_obj.get("drift_detected") is False
+    ):
+        drift_status = "CLEAN"
+    else:
+        drift_status = "UNKNOWN"
+
+    return drift_status, checks
 
 
 def _count_criteria_passed(criteria: Any, issue_7_ready: bool, criteria_total: int) -> int:
@@ -1658,11 +1778,17 @@ def audit_rehearsal(repo_root: Path) -> dict[str, Any]:
                 if not slot["fallback"] and info["fallback"]:
                     slot["fallback"] = info["fallback"]
 
+    flow_cards_url = fallback_info.get("flow_cards_url")
+    drift_status, drift_checks = _check_rehearsal_drift(root)
+
     if not evidence_md and not demo_steps_map:
         return {
             "cases": [],
             "raw_markdown": "",
             "offline_fallback": fallback_info,
+            "flow_cards_url": flow_cards_url,
+            "drift_status": drift_status,
+            "drift_checks": drift_checks,
             "screenshots": screenshots,
             "screenshots_count": len(screenshots),
             "revalidation_policy": revalidation_policy,
@@ -1743,6 +1869,9 @@ def audit_rehearsal(repo_root: Path) -> dict[str, Any]:
         "cases": [cases_by_id[cid] for cid, _ in case_order],
         "raw_markdown": "\n\n---\n\n".join(raw_chunks),
         "offline_fallback": fallback_info,
+        "flow_cards_url": flow_cards_url,
+        "drift_status": drift_status,
+        "drift_checks": drift_checks,
         "screenshots": screenshots,
         "screenshots_count": len(screenshots),
         "revalidation_policy": revalidation_policy,
@@ -1753,17 +1882,24 @@ def audit_rehearsal(repo_root: Path) -> dict[str, Any]:
 
 def run_full_audit(repo_root: Path) -> dict[str, Any]:
     """Run budget, source, rehearsal, and deterministic quality audits live."""
-    from report_paper.quality_scorer import evaluate_quality
-
-    budget = audit_budget(repo_root)
-    sources = audit_sources(repo_root)
-    rehearsal = audit_rehearsal(repo_root)
+    root = repo_root.resolve()
+    budget = audit_budget(root)
+    sources = audit_sources(root)
+    rehearsal = audit_rehearsal(root)
     rehearsal_cases = rehearsal["cases"]
-    quality = evaluate_quality(
-        repo_root,
-        budget=budget,
-        sources=sources,
-        rehearsal=rehearsal,
+    roles = discover_roles(root)
+    manuscripts = discover_manuscripts(root)
+    manifest = load_roles_manifest(root)
+    primary_rel, primary_text = find_primary_manuscript_text(root, manuscripts=manuscripts)
+    quality = score_audit_snapshots(
+        budget,
+        sources,
+        rehearsal,
+        roles,
+        manuscripts=manuscripts,
+        manifest=manifest,
+        primary_manuscript_path=primary_rel,
+        primary_manuscript_text=primary_text,
     )
 
     if budget["status"] == "FAIL" or sources["errors"] > 0:

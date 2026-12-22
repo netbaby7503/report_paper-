@@ -11,7 +11,7 @@ from typing import Sequence
 from report_paper import __version__
 from report_paper.audit_engine import run_full_audit
 from report_paper.doctor import format_doctor_report, run_doctor
-from report_paper.exporter import export_presenter_bundle
+from report_paper.exporter import export_offline_presenter_html, export_presenter_bundle
 from report_paper.pipeline import generate_project
 from report_paper.pm_report import build_pm_report, format_pm_report
 from report_paper.server import create_server
@@ -118,13 +118,40 @@ def _cmd_pm_report(args: argparse.Namespace) -> int:
 
 def _cmd_export(args: argparse.Namespace) -> int:
     repo_root = detect_repo_root(args.repo_root)
+    fmt = getattr(args, "format", "markdown")
     try:
-        bundle = export_presenter_bundle(
-            repo_root,
-            manuscript=args.manuscript,
-            out_path=args.out,
-            target_minutes=args.target_minutes,
-        )
+        if fmt == "html":
+            bundle = export_offline_presenter_html(
+                repo_root,
+                manuscript_id=args.manuscript,
+                target_minutes=args.target_minutes,
+            )
+            if args.out is None:
+                target = (
+                    repo_root
+                    / "outputs"
+                    / "ai-history-lecture"
+                    / "exports"
+                    / bundle["filename"]
+                ).resolve()
+            else:
+                candidate = Path(args.out)
+                target = candidate.resolve() if candidate.is_absolute() else (repo_root / candidate).resolve()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(bundle["html"], encoding="utf-8")
+            try:
+                saved_rel = target.relative_to(repo_root.resolve()).as_posix()
+            except ValueError:
+                saved_rel = str(target)
+            bundle["out_path"] = saved_rel
+            bundle["bytes_written"] = bundle["bytes"]
+        else:
+            bundle = export_presenter_bundle(
+                repo_root,
+                manuscript=args.manuscript,
+                out_path=args.out,
+                target_minutes=args.target_minutes,
+            )
     except (FileNotFoundError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
@@ -146,6 +173,8 @@ def _cmd_export(args: argparse.Namespace) -> int:
             "errors": bundle["provenance_summary"]["errors"],
         },
     }
+    if "filename" in bundle:
+        summary["filename"] = bundle["filename"]
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0
 
@@ -199,16 +228,22 @@ def build_parser() -> argparse.ArgumentParser:
     gen_p.add_argument("--repo-root", default=None, help="仓库根目录路径（默认自动检测）")
     gen_p.set_defaults(func=_cmd_generate)
 
-    exp_p = subparsers.add_parser("export", help="导出离线单文件 Marp 演讲与提词交付包")
+    exp_p = subparsers.add_parser("export", help="导出离线单文件演讲与提词交付包（Marp Markdown 或零依赖 HTML）")
     exp_p.add_argument(
         "--manuscript",
         default=None,
         help="讲稿文件路径或 ID（默认取主讲稿 outputs/ai-history-lecture/讲座成稿.md）",
     )
     exp_p.add_argument(
+        "--format",
+        choices=("markdown", "html"),
+        default="markdown",
+        help="导出格式（markdown 或 html，默认 markdown）",
+    )
+    exp_p.add_argument(
         "--out",
         default=None,
-        help="输出文件路径（默认 outputs/ai-history-lecture/exports/marp-presenter-sample.md）",
+        help="输出文件路径（默认按格式写入 outputs/ai-history-lecture/exports/）",
     )
     exp_p.add_argument(
         "--target-minutes",

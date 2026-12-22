@@ -17,14 +17,19 @@ Pure Python standard-library verifier checking:
 Usage:
   python3 -B tools/verify_rehearsal_bundle.py
   python3 -B tools/verify_rehearsal_bundle.py --json
+  python3 -B tools/verify_rehearsal_bundle.py --check-drift
+  python3 -B tools/verify_rehearsal_bundle.py --check-drift --json
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
+import platform
 import re
+import subprocess
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
@@ -34,9 +39,12 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 BUNDLE_REL_DIR = Path("outputs") / "ai-history-lecture" / "offline-fallback"
 EVIDENCE_REL_PATH = Path("outputs") / "ai-history-lecture" / "rehearsal-evidence.json"
+WPS_APP_PATH = Path("/Applications/wpsoffice.app")
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{7,40}$", re.IGNORECASE)
+FULL_COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+VERSION_TOKEN_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)*)")
 VALID_SCREENSHOT_KINDS = frozenset({"live_public_surface", "offline_fallback_step"})
 EXTERNAL_URL_RE = re.compile(r"^(?:https?:)?//", re.IGNORECASE)
 CSS_EXTERNAL_URL_RE = re.compile(
@@ -488,6 +496,7 @@ def verify_bundle(repo_root: Path) -> dict[str, Any]:
             "rehearsal_evidence_present": False,
             "rehearsal_evidence": None,
             "hub": None,
+            "flow_cards": None,
             "cases": [],
             "screenshots": [],
             "hardware_rehearsal_status": "unknown",
@@ -512,6 +521,9 @@ def verify_bundle(repo_root: Path) -> dict[str, Any]:
 
     hub_result = _verify_html_entry(manifest.get("hub"), bundle_dir, "hub")
     errors.extend(hub_result["errors"])
+
+    flow_cards_result = _verify_html_entry(manifest.get("flow_cards"), bundle_dir, "flow_cards")
+    errors.extend(flow_cards_result["errors"])
 
     raw_cases = manifest.get("cases")
     case_results: list[dict[str, Any]] = []
@@ -570,12 +582,402 @@ def verify_bundle(repo_root: Path) -> dict[str, Any]:
         "rehearsal_evidence_present": rehearsal_evidence_present,
         "rehearsal_evidence": rehearsal_evidence,
         "hub": hub_result,
+        "flow_cards": flow_cards_result,
         "cases": case_results,
         "screenshots": screenshot_results,
         "hardware_rehearsal_status": str(
             manifest.get("hardware_rehearsal_status") or "pending_live_hardware_recording"
         ),
         "errors": errors,
+    }
+
+
+def _extract_version_token(raw: Any) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    match = VERSION_TOKEN_RE.match(raw)
+    return match.group(1) if match else None
+
+
+def _parse_cua_permissions_output(output: str) -> tuple[bool | None, bool | None]:
+    accessibility: bool | None = None
+    screen_recording: bool | None = None
+    for line in output.splitlines():
+        lower = line.lower()
+        if ":" not in line:
+            continue
+        rhs = line.split(":", 1)[1].strip().lower()
+        granted: bool | None = None
+        if re.search(r"\b(on|granted|true|enabled)\b", rhs) or "✅" in rhs:
+            granted = True
+        elif re.search(r"\b(off|denied|false|disabled)\b", rhs) or "❌" in rhs:
+            granted = False
+        if "accessibility" in lower:
+            accessibility = granted
+        elif "screen recording" in lower:
+            screen_recording = granted
+    return accessibility, screen_recording
+
+
+def _collect_live_environment() -> dict[str, Any]:
+    """Probe the current host environment safely with graceful degradation."""
+    sys_name = platform.system()
+    os_version: str | None = None
+    accessibility_granted: bool | None = None
+    screen_recording_granted: bool | None = None
+    wps_office_detected: bool | None = None
+
+    if sys_name == "Darwin":
+        try:
+            proc = subprocess.run(
+                ["sw_vers", "-productVersion"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                os_version = proc.stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            os_version = None
+
+        try:
+            proc = subprocess.run(
+                ["cua-driver", "permissions", "status"],
+                capture_output=True,
+                text=True,
+                timeout=15,
+                check=False,
+            )
+            combined = "\n".join(part for part in (proc.stdout, proc.stderr) if part)
+            if combined.strip():
+                accessibility_granted, screen_recording_granted = _parse_cua_permissions_output(
+                    combined
+                )
+        except (OSError, subprocess.SubprocessError):
+            accessibility_granted = None
+            screen_recording_granted = None
+
+        wps_office_detected = WPS_APP_PATH.exists()
+
+    return {
+        "platform": sys_name,
+        "os_version": os_version,
+        "accessibility_granted": accessibility_granted,
+        "screen_recording_granted": screen_recording_granted,
+        "wps_office_detected": wps_office_detected,
+        "today": datetime.date.today(),
+    }
+
+
+def _parse_iso_date(value: Any) -> datetime.date | None:
+    if isinstance(value, datetime.datetime):
+        return value.date()
+    if isinstance(value, datetime.date):
+        return value
+    if isinstance(value, str) and value.strip():
+        try:
+            return datetime.date.fromisoformat(value.strip()[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def check_revalidation_drift(
+    repo_root: Path,
+    live_env: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compare rehearsal-evidence.json snapshot against live host environment (Issue #11 Criterion 4)."""
+    root = Path(repo_root).resolve()
+    evidence_path = root / EVIDENCE_REL_PATH
+    manifest_path = root / BUNDLE_REL_DIR / "manifest.json"
+
+    env = dict(live_env) if live_env is not None else _collect_live_environment()
+    today_date = _parse_iso_date(env.get("today")) or datetime.date.today()
+
+    if not evidence_path.is_file():
+        checks = [
+            {
+                "id": "evidence_file_check",
+                "status": "DRIFT",
+                "detail": f"rehearsal-evidence.json not found at {EVIDENCE_REL_PATH}",
+            }
+        ]
+        return {
+            "drift_status": "REVALIDATION_REQUIRED",
+            "checked_at": today_date.isoformat(),
+            "evidence_updated_at": None,
+            "max_validity_days": None,
+            "drift_checks": checks,
+            "drifted_checks": ["evidence_file_check"],
+        }
+
+    try:
+        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        checks = [
+            {
+                "id": "evidence_file_check",
+                "status": "DRIFT",
+                "detail": f"rehearsal-evidence.json invalid JSON: {exc}",
+            }
+        ]
+        return {
+            "drift_status": "REVALIDATION_REQUIRED",
+            "checked_at": today_date.isoformat(),
+            "evidence_updated_at": None,
+            "max_validity_days": None,
+            "drift_checks": checks,
+            "drifted_checks": ["evidence_file_check"],
+        }
+
+    snapshot = evidence.get("environment_snapshot") if isinstance(evidence, dict) else {}
+    if not isinstance(snapshot, dict):
+        snapshot = {}
+    policy = evidence.get("revalidation_policy") if isinstance(evidence, dict) else {}
+    if not isinstance(policy, dict):
+        policy = {}
+
+    checks: list[dict[str, str]] = []
+
+    # 1. os_version_check
+    recorded_os_raw = snapshot.get("os_version")
+    recorded_os = _extract_version_token(recorded_os_raw)
+    live_os_raw = env.get("os_version")
+    live_os = _extract_version_token(live_os_raw)
+    if live_os_raw is None:
+        checks.append(
+            {
+                "id": "os_version_check",
+                "status": "SKIP",
+                "detail": f"Live macOS version unavailable (platform={env.get('platform', 'injected')}); recorded={recorded_os_raw!r}",
+            }
+        )
+    elif not recorded_os or not live_os:
+        checks.append(
+            {
+                "id": "os_version_check",
+                "status": "DRIFT",
+                "detail": f"Unable to parse OS version (recorded={recorded_os_raw!r}, live={live_os_raw!r})",
+            }
+        )
+    elif recorded_os != live_os:
+        checks.append(
+            {
+                "id": "os_version_check",
+                "status": "DRIFT",
+                "detail": f"OS version changed: recorded={recorded_os} ({recorded_os_raw}) vs live={live_os}",
+            }
+        )
+    else:
+        checks.append(
+            {
+                "id": "os_version_check",
+                "status": "PASS",
+                "detail": f"macOS version matches recorded snapshot ({live_os})",
+            }
+        )
+
+    # 2. tcc_permissions_check
+    rec_acc = snapshot.get("accessibility_granted")
+    rec_scr = snapshot.get("screen_recording_granted")
+    live_acc = env.get("accessibility_granted")
+    live_scr = env.get("screen_recording_granted")
+    if live_acc is None and live_scr is None:
+        checks.append(
+            {
+                "id": "tcc_permissions_check",
+                "status": "SKIP",
+                "detail": "cua-driver TCC permission status unavailable on current host",
+            }
+        )
+    else:
+        tcc_issues: list[str] = []
+        if live_acc is not None:
+            if live_acc is not True or (isinstance(rec_acc, bool) and live_acc != rec_acc):
+                tcc_issues.append(f"accessibility_granted recorded={rec_acc} live={live_acc}")
+        elif rec_acc is True:
+            tcc_issues.append("accessibility_granted could not be verified")
+
+        if live_scr is not None:
+            if live_scr is not True or (isinstance(rec_scr, bool) and live_scr != rec_scr):
+                tcc_issues.append(f"screen_recording_granted recorded={rec_scr} live={live_scr}")
+        elif rec_scr is True:
+            tcc_issues.append("screen_recording_granted could not be verified")
+
+        if tcc_issues:
+            checks.append(
+                {
+                    "id": "tcc_permissions_check",
+                    "status": "DRIFT",
+                    "detail": "; ".join(tcc_issues),
+                }
+            )
+        else:
+            checks.append(
+                {
+                    "id": "tcc_permissions_check",
+                    "status": "PASS",
+                    "detail": "Accessibility=on and Screen Recording=on match recorded snapshot",
+                }
+            )
+
+    # 3. wps_presence_check
+    rec_wps = snapshot.get("wps_office_detected")
+    live_wps = env.get("wps_office_detected")
+    if live_wps is None:
+        checks.append(
+            {
+                "id": "wps_presence_check",
+                "status": "SKIP",
+                "detail": f"WPS Office app presence probe skipped (path={WPS_APP_PATH})",
+            }
+        )
+    elif bool(live_wps) != bool(rec_wps) or not bool(live_wps):
+        checks.append(
+            {
+                "id": "wps_presence_check",
+                "status": "DRIFT",
+                "detail": f"WPS Office presence drifted: recorded={rec_wps} vs live={bool(live_wps)} ({WPS_APP_PATH})",
+            }
+        )
+    else:
+        checks.append(
+            {
+                "id": "wps_presence_check",
+                "status": "PASS",
+                "detail": f"WPS Office detected at {WPS_APP_PATH} (matches recorded snapshot)",
+            }
+        )
+
+    # 4. evidence_age_check
+    updated_at_raw = evidence.get("updated_at") if isinstance(evidence, dict) else None
+    updated_date = _parse_iso_date(updated_at_raw)
+    max_days = policy.get("max_validity_days")
+    if updated_date is None or not isinstance(max_days, int) or isinstance(max_days, bool) or max_days <= 0:
+        checks.append(
+            {
+                "id": "evidence_age_check",
+                "status": "DRIFT",
+                "detail": f"Invalid updated_at ({updated_at_raw!r}) or max_validity_days ({max_days!r})",
+            }
+        )
+    else:
+        age_days = (today_date - updated_date).days
+        if age_days > max_days:
+            checks.append(
+                {
+                    "id": "evidence_age_check",
+                    "status": "DRIFT",
+                    "detail": (
+                        f"Evidence age {age_days}d exceeds max_validity_days={max_days} "
+                        f"(updated_at={updated_date.isoformat()}, today={today_date.isoformat()})"
+                    ),
+                }
+            )
+        else:
+            checks.append(
+                {
+                    "id": "evidence_age_check",
+                    "status": "PASS",
+                    "detail": (
+                        f"Evidence age {age_days}d within max_validity_days={max_days} "
+                        f"(updated_at={updated_date.isoformat()}, today={today_date.isoformat()})"
+                    ),
+                }
+            )
+
+    # 5. pinned_commit_check
+    commit_issues: list[str] = []
+    manifest_data: dict[str, Any] = {}
+    if not manifest_path.is_file():
+        commit_issues.append(f"manifest.json missing at {BUNDLE_REL_DIR / 'manifest.json'}")
+    else:
+        try:
+            loaded_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            if isinstance(loaded_manifest, dict):
+                manifest_data = loaded_manifest
+            else:
+                commit_issues.append("manifest.json root is not an object")
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            commit_issues.append(f"manifest.json invalid JSON: {exc}")
+
+    baseline_commit = manifest_data.get("baseline_commit")
+    if manifest_data and (
+        not isinstance(baseline_commit, str) or not FULL_COMMIT_SHA_RE.match(baseline_commit.strip())
+    ):
+        commit_issues.append(f"manifest.json baseline_commit must be a 40-hex SHA, got {baseline_commit!r}")
+
+    manifest_cases_by_id: dict[str, dict[str, Any]] = {}
+    if isinstance(manifest_data.get("cases"), list):
+        for item in manifest_data["cases"]:
+            if isinstance(item, dict) and isinstance(item.get("id"), str):
+                manifest_cases_by_id[item["id"]] = item
+
+    ev_cases = evidence.get("cases") if isinstance(evidence, dict) else None
+    live_pinned = env.get("pinned_commits") if isinstance(env.get("pinned_commits"), dict) else {}
+    ev_case_ids: set[str] = set()
+    if not isinstance(ev_cases, list) or not ev_cases:
+        commit_issues.append("rehearsal-evidence.json cases list is empty")
+    else:
+        for case in ev_cases:
+            if not isinstance(case, dict):
+                commit_issues.append("rehearsal-evidence.json contains non-object case entry")
+                continue
+            cid = str(case.get("id") or "<unknown>")
+            ev_case_ids.add(cid)
+            sha = case.get("pinned_commit")
+            if not isinstance(sha, str) or not FULL_COMMIT_SHA_RE.match(sha.strip()):
+                commit_issues.append(f"case {cid}: pinned_commit must be 40-hex lowercase SHA, got {sha!r}")
+                continue
+            sha_clean = sha.strip()
+            manifest_case = manifest_cases_by_id.get(cid)
+            if manifest_case is not None and isinstance(manifest_case.get("pinned_commit"), str):
+                if manifest_case["pinned_commit"].strip() != sha_clean:
+                    commit_issues.append(
+                        f"case {cid}: pinned_commit {sha_clean} differs from manifest {manifest_case['pinned_commit']}"
+                    )
+            if cid in live_pinned and str(live_pinned[cid]).strip() != sha_clean:
+                commit_issues.append(
+                    f"case {cid}: pinned_commit {sha_clean} drifted from live commit {live_pinned[cid]}"
+                )
+
+    missing_in_evidence = sorted(set(manifest_cases_by_id) - ev_case_ids)
+    if missing_in_evidence:
+        commit_issues.append(
+            f"manifest cases missing in rehearsal-evidence.json: {', '.join(missing_in_evidence)}"
+        )
+
+    if commit_issues:
+        checks.append(
+            {
+                "id": "pinned_commit_check",
+                "status": "DRIFT",
+                "detail": "; ".join(commit_issues),
+            }
+        )
+    else:
+        checks.append(
+            {
+                "id": "pinned_commit_check",
+                "status": "PASS",
+                "detail": (
+                    f"All {len(ev_case_ids)} cases have 40-hex pinned_commit aligned with manifest "
+                    f"(baseline={str(baseline_commit)[:7]})"
+                ),
+            }
+        )
+
+    drifted_checks = [chk["id"] for chk in checks if chk["status"] == "DRIFT"]
+    drift_status = "REVALIDATION_REQUIRED" if drifted_checks else "CLEAN"
+
+    return {
+        "drift_status": drift_status,
+        "checked_at": today_date.isoformat(),
+        "evidence_updated_at": updated_date.isoformat() if updated_date else None,
+        "max_validity_days": max_days if isinstance(max_days, int) and not isinstance(max_days, bool) else None,
+        "drift_checks": checks,
+        "drifted_checks": drifted_checks,
     }
 
 
@@ -598,6 +1000,13 @@ def _format_human_report(summary: dict[str, Any]) -> str:
             f"sha256={str(hub.get('sha256'))[:12]}... | cdn_leaks={len(hub.get('cdn_leaks', []))}"
         )
 
+    flow_cards = summary.get("flow_cards")
+    if isinstance(flow_cards, dict):
+        lines.append(
+            f"[FLOW] {flow_cards['status']:4s} | {flow_cards.get('path')} | {flow_cards.get('bytes')} B | "
+            f"sha256={str(flow_cards.get('sha256'))[:12]}... | cdn_leaks={len(flow_cards.get('cdn_leaks', []))}"
+        )
+
     for case in summary.get("cases", []):
         lines.append(
             f"[CASE] {case['status']:4s} | {case.get('path')} | {case.get('bytes')} B | "
@@ -609,6 +1018,14 @@ def _format_human_report(summary: dict[str, Any]) -> str:
             f"[SHOT] {shot['status']:4s} | {shot.get('path')} | {shot.get('bytes')} B | "
             f"sha256={str(shot.get('sha256'))[:12]}... | png={shot.get('valid_png')} | kind={shot.get('kind')}"
         )
+
+    if "drift_status" in summary and isinstance(summary.get("drift_checks"), list):
+        lines.append("")
+        lines.append(f"Live Revalidation Drift Check: {summary['drift_status']}")
+        for chk in summary["drift_checks"]:
+            lines.append(
+                f"[DRIFT] {chk['status']:5s} | {chk['id']} | {chk['detail']}"
+            )
 
     if summary["errors"]:
         lines.append("")
@@ -634,15 +1051,28 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Emit machine-readable JSON summary.",
     )
+    parser.add_argument(
+        "--check-drift",
+        action="store_true",
+        help="Also run live environment drift detection against rehearsal-evidence.json.",
+    )
     args = parser.parse_args(argv)
 
     summary = verify_bundle(args.repo_root)
+    drift_ok = True
+    if args.check_drift:
+        drift_result = check_revalidation_drift(args.repo_root)
+        summary["drift_status"] = drift_result["drift_status"]
+        summary["drift_checks"] = drift_result["drift_checks"]
+        summary["drift"] = drift_result
+        drift_ok = drift_result["drift_status"] == "CLEAN"
+
     if args.json:
         print(json.dumps(summary, ensure_ascii=False, indent=2))
     else:
         print(_format_human_report(summary))
 
-    return 0 if summary["status"] == "PASS" else 1
+    return 0 if summary["status"] == "PASS" and drift_ok else 1
 
 
 if __name__ == "__main__":

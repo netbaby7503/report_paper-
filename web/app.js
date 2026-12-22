@@ -141,6 +141,7 @@
     selectedManuscriptId: null,
     manuscriptCache: {},
     isExportingMarp: false,
+    isExportingPresenterHtml: false,
     budget: null,
     sourcesData: null,
     sourcesFilter: "all",
@@ -156,6 +157,8 @@
     rehearsalFallback: null,
     rehearsalScreenshots: [],
     revalidationPolicy: null,
+    rehearsalDriftStatus: "",
+    rehearsalDriftReasons: [],
     environmentSnapshot: {},
     evidenceCases: [],
     activeLightboxShotId: null,
@@ -203,7 +206,12 @@
       playing: false,
       fontSize: 30,
       speed: 3,
+      manuscriptId: "",
+      manuscriptTitle: "",
+      targetTotalMinutes: 150,
       elapsedSec: 0,
+      sections: [],
+      activeSectionIndex: 0,
       rafId: null,
       timerId: null,
       lastFrameTs: 0,
@@ -801,6 +809,7 @@
       passed,
       status_label: passed ? "预算达标" : delta > 0 ? `超时 +${delta} 分钟` : `余量 ${delta} 分钟`,
       modules,
+      sections: modules,
       raw,
     };
   }
@@ -1028,6 +1037,22 @@
       raw && typeof raw.revalidation_policy === "object" && raw.revalidation_policy !== null
         ? raw.revalidation_policy
         : null;
+    state.rehearsalDriftStatus =
+      typeof raw?.drift_status === "string" && raw.drift_status.trim()
+        ? raw.drift_status.trim().toUpperCase()
+        : typeof raw?.drift?.status === "string" && raw.drift.status.trim()
+        ? raw.drift.status.trim().toUpperCase()
+        : typeof raw?.revalidation_policy?.drift_status === "string" &&
+            raw.revalidation_policy.drift_status.trim()
+        ? raw.revalidation_policy.drift_status.trim().toUpperCase()
+        : "";
+    state.rehearsalDriftReasons = Array.isArray(raw?.drift_reasons)
+      ? raw.drift_reasons
+      : Array.isArray(raw?.drift?.reasons)
+      ? raw.drift.reasons
+      : Array.isArray(raw?.drift_details)
+      ? raw.drift_details
+      : [];
     state.environmentSnapshot =
       raw && typeof raw.environment_snapshot === "object" && raw.environment_snapshot !== null
         ? raw.environment_snapshot
@@ -2643,6 +2668,15 @@
             >
               ${state.isExportingMarp ? "正在打包 Marp…" : "导出 Marp 离线讲演包"}
             </button>
+            <button
+              class="btn btn-secondary btn-sm"
+              type="button"
+              id="btn-export-presenter-html"
+              data-testid="btn-export-presenter-html"
+              ${state.isExportingPresenterHtml ? "disabled" : ""}
+            >
+              ${state.isExportingPresenterHtml ? "正在打包演示页…" : "导出单文件离线演示页 (.html)"}
+            </button>
             <button class="btn btn-primary btn-sm" type="button" id="btn-open-teleprompter" data-testid="btn-teleprompter" ${!rendered ? "disabled" : ""}>
               提词器模式 (Teleprompter)
             </button>
@@ -2691,11 +2725,94 @@
       exportManuscriptMarp(selectedMeta);
     });
 
+    document.getElementById("btn-export-presenter-html")?.addEventListener("click", () => {
+      exportManuscriptPresenterHtml(selectedMeta);
+    });
+
     document.getElementById("btn-open-teleprompter")?.addEventListener("click", () => {
       if (rendered) {
         openTeleprompter(selectedMeta.title, rendered);
       }
     });
+  }
+
+  function triggerHtmlDownload(htmlText, filename) {
+    const safeName = String(filename || "presenter-offline")
+      .replace(/[\\/:*?"<>|]/g, "_")
+      .replace(/\s+/g, "-")
+      .slice(0, 72);
+    const finalName = safeName.endsWith(".html") ? safeName : `${safeName}.html`;
+    const blob = new Blob([String(htmlText || "")], {
+      type: "text/html;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = finalName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return finalName;
+  }
+
+  async function exportManuscriptPresenterHtml(meta) {
+    if (state.isExportingPresenterHtml) return;
+    state.isExportingPresenterHtml = true;
+    renderManuscriptsView();
+
+    const qs = new URLSearchParams();
+    if (meta && meta.id) {
+      qs.set("manuscript", meta.id);
+    }
+    const url = `/api/export/presenter-html${qs.toString() ? `?${qs.toString()}` : ""}`;
+
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: "text/html, application/json, */*" },
+      });
+      if (!res.ok) {
+        let errMsg = `HTTP ${res.status}`;
+        try {
+          const errData = await res.json();
+          if (errData?.error) errMsg = errData.error;
+        } catch {
+          // ignore parse failure
+        }
+        throw new Error(errMsg);
+      }
+      const contentType = res.headers.get("content-type") || "";
+      let htmlText = "";
+      let suggestedName = `${meta?.title || "presenter"}-${meta?.display_badge || "offline"}`;
+      if (contentType.includes("application/json")) {
+        const payload = await res.json();
+        htmlText = String(payload?.html || payload?.content || "");
+        if (payload?.filename) suggestedName = String(payload.filename);
+      } else {
+        htmlText = await res.text();
+        const disp = res.headers.get("content-disposition") || "";
+        const m = disp.match(/filename\*?=(?:UTF-8''|")?([^";\r\n"]+)/i);
+        if (m && m[1]) {
+          try {
+            suggestedName = decodeURIComponent(m[1].trim());
+          } catch {
+            suggestedName = m[1].trim();
+          }
+        }
+      }
+      if (!htmlText.trim()) {
+        throw new Error("返回的离线演示页内容为空");
+      }
+      const savedName = triggerHtmlDownload(htmlText, suggestedName);
+      showToast(`已导出单文件离线演示页「${savedName}」。`, "success");
+    } catch (err) {
+      showToast(`导出单文件离线演示页失败：${err.message}`, "warn");
+    } finally {
+      state.isExportingPresenterHtml = false;
+      if (state.activeView === "manuscripts") {
+        renderManuscriptsView();
+      }
+    }
   }
 
   async function exportManuscriptMarp(meta) {
@@ -2736,8 +2853,167 @@
   }
 
   /* =========================================================================
-     Teleprompter Presenter Mode
+     Teleprompter Presenter Mode (Slidev-Grade Dual-Level Clock & Drift Alert)
      ========================================================================= */
+
+  function normalizeSectionKey(text) {
+    return String(text || "")
+      .replace(/[（(][^）)]*[）)]/g, "")
+      .replace(/^[\d一二三四五六七八九十零]+[.、:：\s-]+/, "")
+      .replace(/\s+/g, "")
+      .toLowerCase();
+  }
+
+  function extractMinutesFromHeading(text) {
+    const match = String(text || "").match(/(\d+(?:\.\d+)?)\s*(?:分钟|min\b)/i);
+    if (!match) return null;
+    const mins = Number(match[1]);
+    return Number.isFinite(mins) && mins > 0 && mins <= 180 ? mins : null;
+  }
+
+  function buildTeleprompterSections(headings, fallbackTitle) {
+    const budgetList =
+      Array.isArray(state.budget?.sections) && state.budget.sections.length
+        ? state.budget.sections
+        : Array.isArray(state.budget?.modules) && state.budget.modules.length
+        ? state.budget.modules
+        : [];
+
+    const usableHeadings = (headings || []).filter((h) => h.level <= 3);
+    if (!usableHeadings.length) {
+      const fallbackMin = 15;
+      return [
+        {
+          id: "",
+          level: 1,
+          title: fallbackTitle || "讲座全文",
+          targetMinutes: fallbackMin,
+          targetSec: Math.round(fallbackMin * 60),
+          elapsedSec: 0,
+        },
+      ];
+    }
+
+    let h2Cursor = 0;
+    return usableHeadings.map((h) => {
+      const normHeading = normalizeSectionKey(h.text);
+      let matchedBudget = budgetList.find((b) => {
+        const normB = normalizeSectionKey(b.name || b.title || b.label || "");
+        return (
+          normB &&
+          normHeading &&
+          (normHeading.includes(normB) || normB.includes(normHeading))
+        );
+      });
+
+      if (!matchedBudget && h.level === 2 && budgetList[h2Cursor]) {
+        matchedBudget = budgetList[h2Cursor];
+      }
+      if (h.level === 2) {
+        h2Cursor += 1;
+      }
+
+      const headingMins = extractMinutesFromHeading(h.text);
+      const budgetMins = matchedBudget
+        ? Number(
+            matchedBudget.target_minutes ??
+              matchedBudget.minutes ??
+              matchedBudget.duration_minutes ??
+              0
+          )
+        : 0;
+      const targetMinutes =
+        headingMins && headingMins > 0
+          ? headingMins
+          : Number.isFinite(budgetMins) && budgetMins > 0
+          ? budgetMins
+          : 15;
+
+      return {
+        id: h.id,
+        level: h.level,
+        title: h.text,
+        targetMinutes,
+        targetSec: Math.round(targetMinutes * 60),
+        elapsedSec: 0,
+      };
+    });
+  }
+
+  function setTeleprompterActiveSection(nextIndex, shouldScroll = true) {
+    const tp = state.teleprompter;
+    if (!tp.sections.length) return;
+    const clamped = Math.max(0, Math.min(tp.sections.length - 1, Number(nextIndex) || 0));
+    tp.activeSectionIndex = clamped;
+    const activeSec = tp.sections[clamped];
+
+    const selectEl = document.getElementById("tp-section-select");
+    if (selectEl && activeSec?.id) {
+      selectEl.value = activeSec.id;
+    }
+
+    if (shouldScroll && activeSec?.id) {
+      const target = document.getElementById(activeSec.id);
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    updateTeleprompterUI();
+  }
+
+  function advanceTeleprompterSection() {
+    const tp = state.teleprompter;
+    if (!tp.sections.length) return;
+    if (tp.activeSectionIndex >= tp.sections.length - 1) {
+      showToast("已到达最后一章节，可点击「导出试讲计时 JSON」保存复盘记录。", "info");
+      return;
+    }
+    setTeleprompterActiveSection(tp.activeSectionIndex + 1, true);
+  }
+
+  function exportTeleprompterTimingJson() {
+    const tp = state.teleprompter;
+    const targetTotalMin = Number(tp.targetTotalMinutes) || 150;
+    const totalTargetSec = Math.round(targetTotalMin * 60);
+    const sectionsReport = (tp.sections || []).map((sec, idx) => {
+      const elapsed = Number(sec.elapsedSec || 0);
+      const target = Number(sec.targetSec || 900);
+      const drift = elapsed - target;
+      return {
+        index: idx + 1,
+        id: sec.id || `section-${idx + 1}`,
+        title: sec.title || `章节 ${idx + 1}`,
+        elapsed_seconds: elapsed,
+        target_seconds: target,
+        drift_seconds: drift,
+        status: drift > 0 ? "OVERRUN" : "ON_PACE",
+      };
+    });
+
+    const payload = {
+      schema_version: "0.5.0",
+      manuscript_id: tp.manuscriptId || state.selectedManuscriptId || "unknown",
+      manuscript_title: tp.manuscriptTitle || "",
+      target_total_minutes: targetTotalMin,
+      total_elapsed_seconds: Number(tp.elapsedSec || 0),
+      total_target_seconds: totalTargetSec,
+      total_drift_seconds: Number(tp.elapsedSec || 0) - totalTargetSec,
+      active_section_index: tp.activeSectionIndex,
+      sections: sectionsReport,
+      exported_at: new Date().toISOString(),
+    };
+
+    const jsonText = JSON.stringify(payload, null, 2);
+    const blob = new Blob([jsonText], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "rehearsal_timing.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("已导出试讲计时报告「rehearsal_timing.json」。", "success");
+    return payload;
+  }
 
   function openTeleprompter(title, rendered) {
     const overlay = document.getElementById("teleprompter-overlay");
@@ -2749,6 +3025,9 @@
 
     state.teleprompter.open = true;
     state.teleprompter.playing = false;
+    state.teleprompter.manuscriptId = state.selectedManuscriptId || "unknown";
+    state.teleprompter.manuscriptTitle = title || "讲座成稿";
+    state.teleprompter.targetTotalMinutes = Number(state.budget?.target_minutes) || 150;
     state.teleprompter.elapsedSec = 0;
 
     if (titleEl) titleEl.textContent = title;
@@ -2761,14 +3040,20 @@
     contentEl.style.fontSize = `${state.teleprompter.fontSize}px`;
     stageEl.scrollTop = 0;
 
+    state.teleprompter.sections = buildTeleprompterSections(tpRendered.headings, title);
+    state.teleprompter.activeSectionIndex = 0;
+
     if (selectEl) {
-      selectEl.innerHTML = `<option value="">跳转至章节…</option>${tpRendered.headings
-        .filter((h) => h.level <= 3)
+      const filtered = state.teleprompter.sections.filter((s) => s.id);
+      selectEl.innerHTML = `<option value="">跳转至章节…</option>${filtered
         .map(
-          (h) =>
-            `<option value="${h.id}">${h.level === 3 ? "　· " : ""}${escapeHtml(h.text)}</option>`
+          (s) =>
+            `<option value="${escapeHtml(s.id)}">${s.level === 3 ? "　· " : ""}${escapeHtml(s.title)} (${s.targetMinutes}m)</option>`
         )
         .join("")}`;
+      if (filtered.length) {
+        selectEl.value = filtered[0].id;
+      }
     }
 
     updateTeleprompterUI();
@@ -2820,8 +3105,11 @@
 
     state.teleprompter.timerId = window.setInterval(() => {
       state.teleprompter.elapsedSec += 1;
-      const timerEl = document.getElementById("tp-timer");
-      if (timerEl) timerEl.textContent = formatTimeMMSS(state.teleprompter.elapsedSec);
+      const activeSec = state.teleprompter.sections[state.teleprompter.activeSectionIndex];
+      if (activeSec) {
+        activeSec.elapsedSec = Number(activeSec.elapsedSec || 0) + 1;
+      }
+      updateTeleprompterTimersUI();
     }, 1000);
   }
 
@@ -2846,15 +3134,71 @@
     fill.style.width = `${pct.toFixed(1)}%`;
   }
 
+  function updateTeleprompterTimersUI() {
+    const tp = state.teleprompter;
+    const targetTotalSec = Math.round((Number(tp.targetTotalMinutes) || 150) * 60);
+    const globalRemainingSec = Math.max(0, targetTotalSec - tp.elapsedSec);
+
+    const globalTimerEl = document.getElementById("tp-timer");
+    if (globalTimerEl) {
+      globalTimerEl.textContent = `${formatTimeMMSS(tp.elapsedSec)} / ${formatTimeMMSS(targetTotalSec)}`;
+      globalTimerEl.title = `全程已用 ${formatTimeMMSS(tp.elapsedSec)} · 剩余 ${formatTimeMMSS(globalRemainingSec)}`;
+    }
+
+    const activeSec = tp.sections[tp.activeSectionIndex] || {
+      title: "当前章节",
+      elapsedSec: tp.elapsedSec,
+      targetSec: 900,
+    };
+    const secElapsed = Number(activeSec.elapsedSec || 0);
+    const secTarget = Math.max(1, Number(activeSec.targetSec || 900));
+
+    const segLabelEl = document.getElementById("tp-segment-label");
+    if (segLabelEl) {
+      const idxTag = tp.sections.length
+        ? `本节 ${tp.activeSectionIndex + 1}/${tp.sections.length}`
+        : "本节";
+      segLabelEl.textContent = idxTag;
+      segLabelEl.title = activeSec.title || "当前章节";
+    }
+
+    const segTimerEl = document.getElementById("tp-segment-timer");
+    if (segTimerEl) {
+      segTimerEl.textContent = `${formatTimeMMSS(secElapsed)} / ${formatTimeMMSS(secTarget)}`;
+      segTimerEl.title = `${activeSec.title || "当前章节"}：已用 ${formatTimeMMSS(secElapsed)} / 预算 ${formatTimeMMSS(secTarget)}`;
+    }
+
+    const driftEl = document.getElementById("tp-drift-badge");
+    if (driftEl) {
+      driftEl.classList.remove("is-on-track", "is-warn", "is-overrun");
+      if (secElapsed > secTarget) {
+        const overSec = secElapsed - secTarget;
+        driftEl.classList.add("is-overrun");
+        driftEl.textContent = "超时预警 · 建议压缩次要案例";
+        driftEl.dataset.driftState = "overrun";
+        driftEl.title = `本节已超时 +${formatTimeMMSS(overSec)}，建议跳过或压缩次要案例`;
+      } else if (secElapsed >= Math.floor(secTarget * 0.85)) {
+        const remSec = Math.max(0, secTarget - secElapsed);
+        driftEl.classList.add("is-warn");
+        driftEl.textContent = "接近预算 · 准备收束";
+        driftEl.dataset.driftState = "warn";
+        driftEl.title = `本节预算仅剩 ${formatTimeMMSS(remSec)}`;
+      } else {
+        const remSec = Math.max(0, secTarget - secElapsed);
+        driftEl.classList.add("is-on-track");
+        driftEl.textContent = "节奏正常 · ON PACE";
+        driftEl.dataset.driftState = "on-track";
+        driftEl.title = `本节预算充裕，剩余 ${formatTimeMMSS(remSec)}`;
+      }
+    }
+  }
+
   function updateTeleprompterUI() {
     const playBtn = document.getElementById("tp-btn-play");
-    const timerEl = document.getElementById("tp-timer");
     if (playBtn) {
       playBtn.textContent = state.teleprompter.playing ? "暂停滚动" : "开始滚动";
     }
-    if (timerEl) {
-      timerEl.textContent = formatTimeMMSS(state.teleprompter.elapsedSec);
-    }
+    updateTeleprompterTimersUI();
     updateTeleprompterProgress();
   }
 
@@ -3353,10 +3697,29 @@
     return `${Math.max(1, Math.round(n / 1024))} KB`;
   }
 
+  function renderRehearsalDriftBadge() {
+    const status = String(state.rehearsalDriftStatus || "").trim().toUpperCase();
+    const reasons = Array.isArray(state.rehearsalDriftReasons)
+      ? state.rehearsalDriftReasons
+      : [];
+    const titleAttr = reasons.length
+      ? ` title="${escapeHtml(reasons.join("；"))}"`
+      : "";
+    if (status === "CLEAN") {
+      return `<span class="badge badge-emerald rehearsal-drift-badge is-clean" data-testid="rehearsal-drift-badge" data-drift-status="CLEAN"${titleAttr}>环境基线一致 · CLEAN</span>`;
+    }
+    if (status === "REVALIDATION_REQUIRED") {
+      return `<span class="badge badge-accent rehearsal-drift-badge is-drift" data-testid="rehearsal-drift-badge" data-drift-status="REVALIDATION_REQUIRED"${titleAttr}>检测到环境漂移 · 需重验</span>`;
+    }
+    return `<span class="badge badge-slate rehearsal-drift-badge is-pending" data-testid="rehearsal-drift-badge" data-drift-status="UNKNOWN"${titleAttr}>环境监测待接入</span>`;
+  }
+
   function renderRevalidationPolicyBanner() {
     const policy = state.revalidationPolicy;
-    if (!policy) return "";
+    const driftStatus = String(state.rehearsalDriftStatus || "").trim().toUpperCase();
+    if (!policy && !driftStatus) return "";
 
+    const effectivePolicy = policy || { mandatory: true, max_validity_days: 30, triggers: [] };
     const env = state.environmentSnapshot || {};
     const osLabel = [env.os_name || "macOS", env.os_version || ""].filter(Boolean).join(" ").trim();
     const permBadge = (label, val) => {
@@ -3378,8 +3741,8 @@
       { title: "权限撤销", description: "辅助功能或屏幕录制授权被重置或撤销后须重验浮窗定位。" },
     ];
 
-    const rawTriggers = Array.isArray(policy.triggers) && policy.triggers.length
-      ? policy.triggers
+    const rawTriggers = Array.isArray(effectivePolicy.triggers) && effectivePolicy.triggers.length
+      ? effectivePolicy.triggers
       : defaultTriggers;
 
     const triggerCards = rawTriggers.map((item, idx) => {
@@ -3406,10 +3769,14 @@
       return { title: String(title), description: String(desc), idx: idx + 1 };
     });
 
-    const validityDays = Number(policy.max_validity_days || 30);
+    const validityDays = Number(effectivePolicy.max_validity_days || 30);
+    const driftReasons = Array.isArray(state.rehearsalDriftReasons)
+      ? state.rehearsalDriftReasons.filter(Boolean)
+      : [];
+    const isDriftDetected = driftStatus === "REVALIDATION_REQUIRED";
 
     return `
-      <section class="card revalidation-policy-banner" data-testid="revalidation-policy-banner" aria-label="演练版本与权限重验触发规则">
+      <section class="card revalidation-policy-banner ${isDriftDetected ? "is-drift-detected" : ""}" data-testid="revalidation-policy-banner" aria-label="演练版本与权限重验触发规则">
         <div class="revalidation-policy-head">
           <div>
             <div class="section-kicker">REVALIDATION POLICY · ISSUE #11</div>
@@ -3419,12 +3786,19 @@
             </p>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="badge ${policy.mandatory ? "badge-accent" : "badge-slate"}">
-              ${policy.mandatory ? "强制重验 · MANDATORY" : "建议重验"}
+            ${renderRehearsalDriftBadge()}
+            <span class="badge ${effectivePolicy.mandatory ? "badge-accent" : "badge-slate"}">
+              ${effectivePolicy.mandatory ? "强制重验 · MANDATORY" : "建议重验"}
             </span>
             <span class="badge badge-amber mono">最长有效期 ${escapeHtml(String(validityDays))} 天</span>
           </div>
         </div>
+
+        ${
+          isDriftDetected && driftReasons.length
+            ? `<div class="rehearsal-drift-reasons" role="alert"><strong>漂移明细：</strong>${escapeHtml(driftReasons.join("；"))}</div>`
+            : ""
+        }
 
         <div class="revalidation-env-bar" data-testid="revalidation-env-snapshot">
           <span class="revalidation-env-label">环境快照</span>
@@ -3630,6 +4004,15 @@
               data-testid="btn-open-fallback-hub"
             >
               离线应急总控台 ↗
+            </a>
+            <a
+              class="btn btn-secondary btn-sm btn-fallback-link btn-flow-cards-link"
+              href="/fallback/flow-cards.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="btn-open-flow-cards"
+            >
+              打印离线流程纸卡 ↗
             </a>
             <button
               type="button"
@@ -5283,9 +5666,18 @@
     // Teleprompter controls
     document.getElementById("tp-btn-exit")?.addEventListener("click", closeTeleprompter);
     document.getElementById("tp-btn-play")?.addEventListener("click", toggleTeleprompterPlay);
+    document.getElementById("tp-btn-next-section")?.addEventListener("click", advanceTeleprompterSection);
+    document.getElementById("tp-btn-export-timing")?.addEventListener("click", exportTeleprompterTimingJson);
     document.getElementById("tp-btn-reset")?.addEventListener("click", () => {
       stopTeleprompterPlay();
       state.teleprompter.elapsedSec = 0;
+      state.teleprompter.activeSectionIndex = 0;
+      (state.teleprompter.sections || []).forEach((sec) => {
+        sec.elapsedSec = 0;
+      });
+      const selectEl = document.getElementById("tp-section-select");
+      const firstId = state.teleprompter.sections?.[0]?.id || "";
+      if (selectEl) selectEl.value = firstId;
       const stage = document.getElementById("tp-stage");
       if (stage) stage.scrollTop = 0;
       updateTeleprompterUI();
@@ -5306,8 +5698,13 @@
     document.getElementById("tp-section-select")?.addEventListener("change", (e) => {
       const targetId = e.target.value;
       if (!targetId) return;
-      const target = document.getElementById(targetId);
-      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      const idx = (state.teleprompter.sections || []).findIndex((s) => s.id === targetId);
+      if (idx >= 0) {
+        setTeleprompterActiveSection(idx, true);
+      } else {
+        const target = document.getElementById(targetId);
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
     });
     document.getElementById("tp-stage")?.addEventListener("scroll", updateTeleprompterProgress);
 

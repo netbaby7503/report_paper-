@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_at": "2026-12-22",
-  "baseline_commit": "9add7f98918d9391011fa0d3a9789a9bec4541bf",
+  "baseline_commit": "6fc25344bdcb79b2caeab566cadaa8cf63f6c99c",
   "offline_ready": true,
   "hardware_rehearsal_status": "pending_live_hardware_recording",
   "hub": {
@@ -9,15 +9,33 @@
     "title": "三类现场演示 · 离线应急总控台",
     "path": "index.html",
     "step_count": 3,
-    "bytes": 19336,
-    "sha256": "ae1b0ff5c9392ad5534ceb0dccdfd3f778a3d3112dbdd81e70aa7e45543fa9ab",
+    "bytes": 21090,
+    "sha256": "fab99ceb7bf5154eef4a59361de520f878330ff9deef7b6479ffba4909fb13f2",
     "offline_ready": true,
     "required_testids": [
       "offline-integrity-badge",
       "hardware-status-badge",
       "link-case-1",
       "link-case-2",
-      "link-case-3"
+      "link-case-3",
+      "link-flow-cards"
+    ]
+  },
+  "flow_cards": {
+    "id": "offline-flow-cards",
+    "title": "三类现场演示 · 离线流程纸卡与 3 秒应急切换卡",
+    "path": "flow-cards.html",
+    "card_count": 4,
+    "bytes": 28634,
+    "sha256": "037b968388507890790b6bbf440a07cd21c8f4aa5e8963f6c3b83a5b5683d81c",
+    "offline_ready": true,
+    "required_testids": [
+      "btn-print-flow-cards",
+      "btn-back-to-hub",
+      "flow-card-1",
+      "flow-card-2",
+      "flow-card-3",
+      "flow-card-4"
     ]
   },
   "cases": [

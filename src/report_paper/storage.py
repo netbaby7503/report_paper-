@@ -11,6 +11,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from report_paper.text_utils import count_readable_chars
+
 RESERVED_PROJECT_FILENAMES: frozenset[str] = frozenset(
     {
         "rehearsal_logs.json",
@@ -77,8 +79,6 @@ def atomic_write_json(path: Path, payload: Any) -> None:
 
 def estimate_speaking_time(payload: dict[str, Any]) -> dict[str, Any]:
     """Estimate lecture speaking duration and pace status from text."""
-    from report_paper.audit_engine import count_readable_chars
-
     if not isinstance(payload, dict):
         raise ValueError("Request payload must be a JSON object")
 
