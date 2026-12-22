@@ -895,13 +895,56 @@
     const pendingCount = items.filter((it) => it.status !== "verified" && it.status !== "restricted").length;
     const rate = items.length ? Math.round((verifiedCount / items.length) * 100) : 0;
 
+    const rawRef = raw?.reference_checks || {};
+    const referenceChecks = {
+      files_scanned: Number(rawRef.files_scanned ?? 0),
+      total_inline_refs: Number(rawRef.total_inline_refs ?? 0),
+      dangling_refs: Array.isArray(rawRef.dangling_refs) ? rawRef.dangling_refs : [],
+      missing_backrefs: Array.isArray(rawRef.missing_backrefs) ? rawRef.missing_backrefs : [],
+      path_leaks: Array.isArray(rawRef.path_leaks) ? rawRef.path_leaks : [],
+    };
+    const rawCriteria = raw?.issue_9_criteria || {};
+    const issue9Criteria = {
+      claims_traceable: Boolean(rawCriteria.claims_traceable),
+      locators_verifiable: Boolean(rawCriteria.locators_verifiable),
+      boundaries_explicit: Boolean(rawCriteria.boundaries_explicit),
+      broken_refs_fail: Boolean(rawCriteria.broken_refs_fail),
+    };
+    const issue9CriteriaTotal = Number(raw?.issue_9_criteria_total ?? 4) || 4;
+    const computedPassed = [
+      "claims_traceable",
+      "locators_verifiable",
+      "boundaries_explicit",
+      "broken_refs_fail",
+    ].filter((k) => issue9Criteria[k]).length;
+    const issue9CriteriaPassed =
+      typeof raw?.issue_9_criteria_passed === "number"
+        ? raw.issue_9_criteria_passed
+        : computedPassed;
+    const errorsCount = Number(raw?.errors ?? 0);
+    const strictOk =
+      typeof raw?.strict_ok === "boolean"
+        ? raw.strict_ok
+        : items.length > 0 && pendingCount === 0 && errorsCount === 0;
+    const issue9Ready =
+      typeof raw?.issue_9_ready === "boolean"
+        ? raw.issue_9_ready
+        : strictOk && issue9CriteriaPassed === issue9CriteriaTotal;
+
     return {
       items,
       total: Number(raw?.summary?.total ?? raw?.total ?? items.length),
       verified: verifiedCount,
       restricted: restrictedCount,
       pending: pendingCount,
+      errors: errorsCount,
       rate,
+      strict_ok: strictOk,
+      reference_checks: referenceChecks,
+      issue_9_criteria: issue9Criteria,
+      issue_9_criteria_passed: issue9CriteriaPassed,
+      issue_9_criteria_total: issue9CriteriaTotal,
+      issue_9_ready: issue9Ready,
     };
   }
 
@@ -1441,7 +1484,7 @@
       {
         number: 9,
         title: "来源溯源台账与证据边界声明（sources.yaml）",
-        status: state.sourcesData && state.sourcesData.total > 0 ? "done" : "in_progress",
+        status: state.sourcesData?.issue_9_ready ? "done" : "in_progress",
         summary: state.sourcesData
           ? `已追踪 ${state.sourcesData.total} 条来源，核验率 ${state.sourcesData.rate}%，逐条标注能证明/不能证明边界。`
           : "建立结构化来源索引与可证明性边界审查。",
@@ -2829,8 +2872,51 @@
       verified: 0,
       restricted: 0,
       pending: 0,
+      errors: 0,
       rate: 0,
+      strict_ok: false,
+      reference_checks: {
+        files_scanned: 0,
+        total_inline_refs: 0,
+        dangling_refs: [],
+        missing_backrefs: [],
+        path_leaks: [],
+      },
+      issue_9_criteria: {
+        claims_traceable: false,
+        locators_verifiable: false,
+        boundaries_explicit: false,
+        broken_refs_fail: false,
+      },
+      issue_9_criteria_passed: 0,
+      issue_9_criteria_total: 4,
+      issue_9_ready: false,
     };
+    const refChecks = data.reference_checks || {
+      files_scanned: 0,
+      total_inline_refs: 0,
+      dangling_refs: [],
+      missing_backrefs: [],
+      path_leaks: [],
+    };
+    const i9Criteria = data.issue_9_criteria || {
+      claims_traceable: false,
+      locators_verifiable: false,
+      boundaries_explicit: false,
+      broken_refs_fail: false,
+    };
+    const i9Passed = Number(data.issue_9_criteria_passed ?? 0);
+    const i9Total = Number(data.issue_9_criteria_total ?? 4) || 4;
+    const i9Ready = Boolean(data.issue_9_ready);
+    const danglingCount = (refChecks.dangling_refs || []).length;
+    const missingBackrefsCount = (refChecks.missing_backrefs || []).length;
+    const pathLeaksCount = (refChecks.path_leaks || []).length;
+    const i9CriteriaItems = [
+      { idx: 1, key: "claims_traceable", label: "主张可追溯", passed: Boolean(i9Criteria.claims_traceable) },
+      { idx: 2, key: "locators_verifiable", label: "位置版本可复核", passed: Boolean(i9Criteria.locators_verifiable) },
+      { idx: 3, key: "boundaries_explicit", label: "证明边界明确", passed: Boolean(i9Criteria.boundaries_explicit) },
+      { idx: 4, key: "broken_refs_fail", label: "断链自动报错", passed: Boolean(i9Criteria.broken_refs_fail) },
+    ];
     const q = state.sourcesSearch.trim().toLowerCase();
 
     const filtered = data.items.filter((item) => {
@@ -2871,6 +2957,42 @@
             <div class="kpi-label"><span>溯源核验率</span><span class="mono">RATE</span></div>
             <div class="kpi-value">${escapeHtml(data.rate)}%</div>
             <div class="kpi-foot">支持本地核验注记叠层</div>
+          </div>
+        </div>
+
+        <!-- Bidirectional Citation & Issue #9 Provenance Integrity Bar -->
+        <div class="card sources-ref-integrity-bar ${i9Ready ? "is-ready" : "is-pending"}" data-testid="sources-ref-integrity-bar">
+          <div class="sources-ref-head">
+            <div>
+              <div class="section-kicker">ISSUE #9 · BIDIRECTIONAL PROVENANCE CHECK</div>
+              <h3 class="sources-ref-title">双向引用与来源校验状态条</h3>
+            </div>
+            <span class="badge ${i9Ready ? "badge-emerald" : "badge-amber"}" data-testid="issue9-status-badge">
+              ${i9Ready ? `来源闭环 · ${escapeHtml(i9Passed)}/${escapeHtml(i9Total)} 通过` : `待补齐 · ${escapeHtml(i9Passed)}/${escapeHtml(i9Total)}`}
+            </span>
+          </div>
+
+          <div class="sources-ref-metrics">
+            <span class="sources-ref-metric-pill mono ${data.verified === data.total && data.total > 0 ? "is-ok" : "is-warn"}">已核验 ${escapeHtml(data.verified)}/${escapeHtml(data.total)}</span>
+            <span class="sources-ref-metric-pill mono">扫描文稿 ${escapeHtml(refChecks.files_scanned)} 份</span>
+            <span class="sources-ref-metric-pill mono">内联引用 ${escapeHtml(refChecks.total_inline_refs)} 处</span>
+            <span class="sources-ref-metric-pill mono ${danglingCount === 0 ? "is-ok" : "is-error"}">断链 ${escapeHtml(danglingCount)}</span>
+            <span class="sources-ref-metric-pill mono ${pathLeaksCount === 0 ? "is-ok" : "is-error"}">路径泄露 ${escapeHtml(pathLeaksCount)}</span>
+            ${missingBackrefsCount > 0 ? `<span class="sources-ref-metric-pill mono is-warn">缺回链 ${escapeHtml(missingBackrefsCount)}</span>` : ""}
+          </div>
+
+          <div class="issue9-criteria-grid" role="list" aria-label="Issue #9 验收标准">
+            ${i9CriteriaItems
+              .map(
+                (crit) => `
+              <div class="issue9-criterion-chip ${crit.passed ? "is-pass" : "is-pending"}" data-testid="issue9-criterion-${crit.idx}" role="listitem">
+                <span class="issue9-criterion-mark mono" aria-hidden="true">${crit.passed ? "✓" : "○"}</span>
+                <span class="issue9-criterion-label">${escapeHtml(crit.label)}</span>
+                <span class="issue9-criterion-state">${crit.passed ? "通过" : "待补"}</span>
+              </div>
+            `
+              )
+              .join("")}
           </div>
         </div>
 

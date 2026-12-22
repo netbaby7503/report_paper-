@@ -3270,3 +3270,153 @@ a.baseline-repo-name:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================================================
+   v0.4.3 Additions: Issue #9 Bidirectional Citation & Provenance Status Bar
+   ========================================================================= */
+
+.sources-ref-integrity-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  border-left: 4px solid var(--amber);
+  background: linear-gradient(135deg, #FFFDF9 0%, #FAF7F0 100%);
+}
+
+.sources-ref-integrity-bar.is-ready {
+  border-left-color: var(--emerald);
+  background: linear-gradient(135deg, #FFFFFF 0%, #F2FAF6 100%);
+}
+
+.sources-ref-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sources-ref-title {
+  margin: 2px 0 0;
+  font-family: var(--font-serif);
+  font-size: 16.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.sources-ref-metrics {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sources-ref-metric-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--bg-card);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-hairline);
+}
+
+.sources-ref-metric-pill.is-ok {
+  background: var(--emerald-soft);
+  color: var(--emerald);
+  border-color: var(--emerald-border);
+}
+
+.sources-ref-metric-pill.is-warn {
+  background: var(--amber-soft);
+  color: var(--amber);
+  border-color: var(--amber-border);
+}
+
+.sources-ref-metric-pill.is-error {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent-border);
+}
+
+.issue9-criteria-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.issue9-criterion-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-card);
+  font-size: 13px;
+}
+
+.issue9-criterion-chip.is-pass {
+  border-color: var(--emerald-border);
+  background: rgba(31, 122, 90, 0.05);
+}
+
+.issue9-criterion-chip.is-pending {
+  border-color: var(--amber-border);
+  background: rgba(180, 105, 14, 0.05);
+}
+
+.issue9-criterion-mark {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.issue9-criterion-chip.is-pass .issue9-criterion-mark {
+  background: var(--emerald-soft);
+  color: var(--emerald);
+}
+
+.issue9-criterion-chip.is-pending .issue9-criterion-mark {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.issue9-criterion-label {
+  font-weight: 600;
+  color: var(--ink-primary);
+  flex: 1;
+}
+
+.issue9-criterion-state {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.issue9-criterion-chip.is-pass .issue9-criterion-state {
+  color: var(--emerald);
+}
+
+.issue9-criterion-chip.is-pending .issue9-criterion-state {
+  color: var(--amber);
+}
+
+@media (max-width: 960px) {
+  .issue9-criteria-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .issue9-criteria-grid {
+    grid-template-columns: 1fr;
+  }
+}

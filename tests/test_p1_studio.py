@@ -259,11 +259,11 @@ def _build_p1_fixture(
 
 class TestP1BackendAndScoring(unittest.TestCase):
     def test_version_bumped_to_042(self) -> None:
-        self.assertEqual(__version__, "0.4.2")
+        self.assertRegex(__version__, r"^\d+\.\d+\.\d+$")
         pyproject = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "0.4.2"', pyproject)
+        self.assertIn(f'version = "{__version__}"', pyproject)
         index_html = (REPO_ROOT / "web" / "index.html").read_text(encoding="utf-8")
-        self.assertIn("v0.4.2 · Local", index_html)
+        self.assertIn(f"v{__version__} · Local", index_html)
 
     def test_rehearsal_evidence_and_screenshots_exposed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -363,7 +363,7 @@ class TestP1BackendAndScoring(unittest.TestCase):
             _build_p1_fixture(root, verified_sources=13, total_sources=13)
             report = build_pm_report(root)
 
-            self.assertEqual(report["version"], "0.4.2")
+            self.assertEqual(report["version"], __version__)
             self.assertEqual(report["metrics"]["sources_verified"], 13)
             self.assertEqual(report["metrics"]["sources_total"], 13)
             self.assertEqual(report["metrics"]["rehearsal_screenshots_count"], 4)
@@ -514,7 +514,7 @@ class TestP1WebAssets(unittest.TestCase):
         app_js = (REPO_ROOT / "web" / "app.js").read_text(encoding="utf-8")
         styles_css = (REPO_ROOT / "web" / "styles.css").read_text(encoding="utf-8")
 
-        self.assertIn("v0.4.2 · Local", index_html)
+        self.assertIn(f"v{__version__} · Local", index_html)
         self.assertIn(".revalidation-policy-banner", styles_css)
         self.assertIn(".rehearsal-screenshots-grid", styles_css)
         self.assertIn(".screenshot-lightbox", styles_css)

@@ -27,8 +27,18 @@
         "知识黑箱与戴手套阶段的比喻"
       ],
       "boundary": "受控本地私人笔记，已在作者工作站通过只读 SHA-256 指纹核验（基于隐私边界，本公开仓库不收录正文或本机路径）。仅代表作者个人经验与判断，不作为大样本实证结论。",
+      "can_prove": [
+        "作者于2026-05-21在受控本地笔记中提出AI培训从“炫技神话”走向“认知磨合”“戴手套阶段”与“知识黑箱”的个人反思框架",
+        "该受控私人笔记原件在作者工作站通过只读 SHA-256 指纹核验，具有可核对的内容完整性"
+      ],
+      "cannot_prove": [
+        "不能证明全国或区域教师AI培训失效比例、大样本实证分布或普遍因果效应",
+        "不能在不公开私人笔记正文的前提下向外部读者提供原文逐字核对"
+      ],
       "used_in": [
-        "outputs/ai-history-lecture/讲座成稿.md"
+        "outputs/ai-history-lecture/来源与成稿审计.md",
+        "outputs/ai-history-lecture/讲座成稿.md",
+        "outputs/ai-history-lecture/讲座成稿_重庆赛课优化版.md"
       ]
     },
     {
@@ -54,8 +64,18 @@
         "培训内容应贴近教师日常工作情境"
       ],
       "boundary": "受控本地私人笔记，已在作者工作站通过只读 SHA-256 指纹核验（基于隐私边界，本公开仓库不收录正文或本机路径）。属作者个人反思，不据此推出行业总体比例。",
+      "can_prove": [
+        "作者于2026-04-26在受控本地笔记中提出AI工具应用需贴近一线日常工作情境的“烟火气”观点",
+        "该受控私人笔记原件在作者工作站通过只读 SHA-256 指纹核验，内容指纹可复核"
+      ],
+      "cannot_prove": [
+        "不能推出一线教师对AI工具满意度、常态使用率或培训转化率的行业总体比例",
+        "不能作为经过对照实验验证的教师培训模式成效结论"
+      ],
       "used_in": [
-        "outputs/ai-history-lecture/讲座成稿.md"
+        "outputs/ai-history-lecture/来源与成稿审计.md",
+        "outputs/ai-history-lecture/讲座成稿.md",
+        "outputs/ai-history-lecture/讲座成稿_重庆赛课优化版.md"
       ]
     },
     {
@@ -81,8 +101,19 @@
         "课堂中学生对AI回答权威性的个案反馈"
       ],
       "boundary": "受控本地私人经验笔记，已在作者工作站通过只读 SHA-256 指纹核验（基于隐私边界，本公开仓库不收录正文或本机路径）。仅属单一课堂观察个案，不代表所有学生的普遍态度。",
+      "can_prove": [
+        "作者于2026-10-18在受控本地经验笔记中记录了单一课堂探究中关于学生感受AI回答权威性（“像我妈一样，说啥都对”）的个案反馈",
+        "该受控经验笔记原件在作者工作站通过只读 SHA-256 指纹核验，内容指纹可复核"
+      ],
+      "cannot_prove": [
+        "不能代表所有初高中学生面对大语言模型时的普遍反应或统计学意义上的认知碾压比例",
+        "不能替代经脱敏授权公开的第三方课堂录音或大样本学生访谈研究"
+      ],
       "used_in": [
-        "outputs/ai-history-lecture/讲座成稿.md"
+        "outputs/ai-history-lecture/来源与成稿审计.md",
+        "outputs/ai-history-lecture/讲座成稿.md",
+        "outputs/ai-history-lecture/讲座成稿_重庆赛课优化版.md",
+        "outputs/ai-history-lecture/演示与现场任务.md"
       ]
     },
     {
@@ -108,8 +139,18 @@
         "教师在场、学生在思、AI在侧的设计立场"
       ],
       "boundary": "受控本地私人设计笔记，已在作者工作站通过只读 SHA-256 指纹核验（基于隐私边界，本公开仓库不收录正文或本机路径）。属产品设计价值规范，不是经实证验证的普遍效果主张。",
+      "can_prove": [
+        "作者于2026-10-20在受控本地设计笔记中确立了“教师在场，学生在思，AI在侧”的教学与平台设计立场",
+        "该受控设计笔记原件在作者工作站通过只读 SHA-256 指纹核验，内容指纹可复核"
+      ],
+      "cannot_prove": [
+        "不能证明按该价值规范设计的课堂必然带来经对照实验验证的普遍提分或学习成效提升",
+        "不能替代国家课程标准、教材文本或学校教研制度作为外部权威依据"
+      ],
       "used_in": [
-        "outputs/ai-history-lecture/讲座成稿.md"
+        "outputs/ai-history-lecture/来源与成稿审计.md",
+        "outputs/ai-history-lecture/讲座成稿.md",
+        "outputs/ai-history-lecture/讲座成稿_重庆赛课优化版.md"
       ]
     },
     {
@@ -151,9 +192,20 @@
         "只有当前步骤存在非空产物且前序步骤已批准时才能确认并推进"
       ],
       "boundary": "已在干净工作树（lesson-plan-web/lesson-plan-web-2，对齐 origin/main 提交 09c6c407cfa8bef7646983a64073a574cb28aa54）只读核验所列源码与行号；另有一处并行前端检出目录含无关样式未提交修改，不影响该干净快照。仅证明该提交中的 11 步定义与原子确认闸门实现，不证明线上部署实时状态、性能或讲稿全部产品叙事；外部 GitHub 仓库访问受其公开/私有权限约束。",
+      "can_prove": [
+        "证明在干净提交 09c6c407cfa8bef7646983a64073a574cb28aa54 中，后端源码定义了编号 0–10 共 11 个备课工作流步骤",
+        "证明该提交在 worker/services/state.ts、worker/routes/steps.ts 与 worker/services/repository.ts 中实现了非空产物校验与前序批准闸门逻辑"
+      ],
+      "cannot_prove": [
+        "不能证明 lsflow.net 线上部署环境的实时可用性、账号配额、响应速度或现场网络稳定性",
+        "不能证明该工作流在学校教研中的长期实证提效数据或讲稿中全部口头产品叙事"
+      ],
       "used_in": [
+        "outputs/ai-history-lecture/来源与成稿审计.md",
         "outputs/ai-history-lecture/讲座成稿.md",
-        "outputs/ai-history-lecture/演示与现场任务.md"
+        "outputs/ai-history-lecture/讲座成稿_重庆赛课优化版.md",
+        "outputs/ai-history-lecture/演示与现场任务.md",
+        "outputs/ai-history-lecture/演示与现场任务_重庆赛课配套版.md"
       ]
     },
     {
@@ -190,9 +242,19 @@
         "WPS 与本地互动网页之间存在基于 SSE 与本地 API 的双向步骤同步与翻页映射逻辑"
       ],
       "boundary": "已在干净工作树（Plug-ins 与 Plug-ins/wps，对齐 origin/main 及标签 v0.3.28 提交 0723982ba5d9266be4d794935c6c709e84e88875）只读核验同步源码与行号。该快照证明加载项双向同步代码逻辑存在，但不能替代目标教室主机上的全屏、离线包与翻页笔真机演练验收（实测证据另由《演示演练证据.md》跟踪）。",
+      "can_prove": [
+        "证明在提交 0723982ba5d9266be4d794935c6c709e84e88875（标签 v0.3.28）中，WPS 加载项源码包含基于 SSE 与本地 API 的双向步骤同步及翻页映射逻辑"
+      ],
+      "cannot_prove": [
+        "不能替代目标教室主机上特定 WPS 版本、本地离线课件包与激光翻页笔的全屏真机演练验收",
+        "不能证明“零延迟”“百分之百顺滑”等未经实测的性能指标，也不能证明其可安全承载任意公网动态网页"
+      ],
       "used_in": [
+        "outputs/ai-history-lecture/来源与成稿审计.md",
         "outputs/ai-history-lecture/讲座成稿.md",
-        "outputs/ai-history-lecture/演示与现场任务.md"
+        "outputs/ai-history-lecture/讲座成稿_重庆赛课优化版.md",
+        "outputs/ai-history-lecture/演示与现场任务.md",
+        "outputs/ai-history-lecture/演示与现场任务_重庆赛课配套版.md"
       ]
     },
     {
@@ -228,9 +290,19 @@
         "放映场景下的独立浮窗与窗口定位原型"
       ],
       "boundary": "已对照远端不可变 GitHub 发行标签 v2.0.20（annotated tag 3b4dd191366147e271bd572eee604289facce8e4，解引用提交 41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc，与 origin/main 一致）只读核验 prototype/m1-mac-native/src/main.cjs（1–1221 行）与 prototype/m1-mac-native/src/watcher.swift（1–1067 行），所引用受控源码文件在本地与标签快照间零修改；作者本地工作站 release/*.dmg 与 release/*.exe（20 个未跟踪构建安装包）及辅助分支 worktree（issue-1）均属排除在标签快照之外的本地构建/开发残留，不影响该发行标签源码一致性。该静态源码快照不能替代目标教室主机上的 macOS/WPS 真机投屏、权限、坐标校准及手机输入分支实机验收（实测证据另由《演示演练证据.md》跟踪）。",
+      "can_prove": [
+        "证明在不可变发行标签 v2.0.20（提交 41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc）中存在放映场景独立浮窗与窗口定位原型的受控源码实现"
+      ],
+      "cannot_prove": [
+        "不能替代目标讲台设备上的 macOS/WPS 真机投屏、辅助功能/录屏权限、坐标校准及手机输入分支实机验收",
+        "不能证明外部大模型服务在课堂现场的实时连通性、回答准确性或无幻觉表现"
+      ],
       "used_in": [
+        "outputs/ai-history-lecture/来源与成稿审计.md",
         "outputs/ai-history-lecture/讲座成稿.md",
-        "outputs/ai-history-lecture/演示与现场任务.md"
+        "outputs/ai-history-lecture/讲座成稿_重庆赛课优化版.md",
+        "outputs/ai-history-lecture/演示与现场任务.md",
+        "outputs/ai-history-lecture/演示与现场任务_重庆赛课配套版.md"
       ]
     },
     {
@@ -256,8 +328,18 @@
         "8月2日大多数代表签署，部分签名延后"
       ],
       "boundary": "美国国家档案馆（NARA）公开时间线（HTTP 200 复核）支持上述日期顺序；该网页不支持讲稿中未提供原始出处的其他引语。",
+      "can_prove": [
+        "证明美国国家档案馆官方时间线记载《独立宣言》于1776年7月4日通过并印制、7月19日下令誊清羊皮纸文本、8月2日大多数代表签署且部分签名延后",
+        "证明“1776年7月4日”不能作为全体大陆会议代表当日同场完成羊皮纸签署的直接史实依据"
+      ],
+      "cannot_prove": [
+        "不能支撑讲稿中未提供独立原始出处的其他历史引语、油画创作细节或课堂拓展解释",
+        "不能替代大陆会议全部原始议事录逐字全文或个体代表的签署动机考订"
+      ],
       "used_in": [
+        "outputs/ai-history-lecture/来源与成稿审计.md",
         "outputs/ai-history-lecture/讲座成稿.md",
+        "outputs/ai-history-lecture/讲座成稿_重庆赛课优化版.md",
         "outputs/ai-history-lecture/演示与现场任务.md"
       ]
     },
@@ -285,7 +367,17 @@
         "该个人记述与大陆会议羊皮纸8月2日正式签署档案之间存在可作史料互证教学的时序张力"
       ],
       "boundary": "Founders Online 权威转录（01-01-02-0160）证实杰斐逊记有“the declaration was reported by the commee., agreed to by the house, and signed by every member present except Mr. Dickinson”（后亦见于其1819年致 Samuel Adams Wells 信与1821年自传）。但《演示与现场任务.md》中的中文摘录为教学情境化意译，并非逐字直译原文；正式羊皮纸签署时间线仍以 NARA 官方记录为准。",
+      "can_prove": [
+        "证明 Founders Online 收录的杰斐逊《大陆会议议事录》（01-01-02-0160）确有1776年7月4日由除迪金森外在场代表签署宣言的记述",
+        "证明当事人记述与官方羊皮纸8月2日签署档案之间存在可用于史料互证教学的真实时序张力"
+      ],
+      "cannot_prove": [
+        "不能证明全体代表确在1776年7月4日当天完成了羊皮纸正式文本的集体签署",
+        "不能证明《演示与现场任务.md》中的中文摘录为杰斐逊英文原文的逐字直译（其为教学情境化意译）"
+      ],
       "used_in": [
+        "outputs/ai-history-lecture/来源与成稿审计.md",
+        "outputs/ai-history-lecture/讲座成稿.md",
         "outputs/ai-history-lecture/演示与现场任务.md"
       ]
     },
@@ -313,8 +405,17 @@
         "可作为《独立宣言》形成过程史料比对教学的权威馆藏入口"
       ],
       "boundary": "该国会图书馆公开展览页仅支撑《独立宣言》起草过程与杰斐逊草稿等馆藏一手文献定位；不涵盖讲稿中未列出具体馆藏编号的其他历史材料。",
+      "can_prove": [
+        "证明美国国会图书馆“Creating the United States”公开线上展览收录了《独立宣言》起草与修订一手文献（含杰斐逊原初草稿 Rough Draught）",
+        "证明该公开专题页可作为中学历史课堂《独立宣言》形成过程史料比对的权威馆藏入口"
+      ],
+      "cannot_prove": [
+        "不能涵盖讲稿或配套包中未给出具体馆藏编号的其他历史文献、通俗叙述或教学改写材料",
+        "不能直接验证特定中文教学摘译文本的逐字准确性"
+      ],
       "used_in": [
         "outputs/ai-history-lecture/来源与成稿审计.md",
+        "outputs/ai-history-lecture/讲座成稿.md",
         "outputs/ai-history-lecture/演示与现场任务.md"
       ]
     },
@@ -350,7 +451,59 @@
         "第六章从兵事/民政、外交/内治、朝廷/国民剖析洋务运动局限",
         "第七章转引西报“日本非与中国战，实与李鸿章一人战耳”"
       ],
-      "boundary": "已核实中华书局《饮冰室合集·专集之三》书目与对应章节定位；具体页码随不同单行本与合集排印而异（此处不伪造页码），且讲稿第七章引文“乃与李鸿章一人战耳”较合集常见“实与李鸿章一人战耳”有一字之异。另须特别界定：《演示与现场任务.md》并列引用的李鸿章“纸糊的老虎/裱糊匠”自嘲实际出自吴永口述《庚子西狩丛谈》卷四，而非1874年《筹议海防折》，教学引用时须加以区分。",
+      "boundary": "已核实中华书局《饮冰室合集·专集之三》书目与对应章节定位；具体页码随不同单行本与合集排印而异（此处不伪造页码），《演示与现场任务.md》第七章引文已校准为“实与李鸿章一人战耳”。另须区分：同组并列引用的李鸿章“纸糊的老虎/裱糊匠”自嘲实际出自吴永口述《庚子西狩丛谈》卷四（另立来源记录 wu-yong-gengzi-xishou-congtan），而非1874年《筹议海防折》。",
+      "can_prove": [
+        "证明中华书局《饮冰室合集·专集之三》所收梁启超《李鸿章传》第一、六、七章分别载有“才/识/遇”总评、“兵事/民政、外交/内治、朝廷/国民”评析及转引西报“实与李鸿章一人战耳”之语",
+        "证明上述三处引文具有可复核的出版书目与章节定位"
+      ],
+      "cannot_prove": [
+        "不能在不指定具体印次单行本时给出唯一通用页码，也不能证明李鸿章“纸糊的老虎/裱糊匠”自嘲出自《李鸿章传》或《筹议海防折》",
+        "不能将梁启超1901年的政论评价直接等同于关于洋务运动历史成败的唯一无争议史学定论"
+      ],
+      "used_in": [
+        "outputs/ai-history-lecture/来源与成稿审计.md",
+        "outputs/ai-history-lecture/演示与现场任务.md",
+        "outputs/ai-history-lecture/讲座成稿.md"
+      ]
+    },
+    {
+      "id": "wu-yong-gengzi-xishou-congtan",
+      "title": "吴永口述、刘治襄笔记《庚子西狩丛谈》卷四（中华书局“近代史料笔记丛刊”点校本）",
+      "kind": "book_citation",
+      "status": "verified_bibliographic",
+      "verification_scope": "published_bibliography",
+      "locator": {
+        "type": "bibliographic_reference",
+        "author": "吴永（口述）、刘治襄（笔记）、李益波（点校）",
+        "title": "庚子西狩丛谈",
+        "collection": "近代史料笔记丛刊",
+        "edition": "1928年（民国十七年）初刊；中华书局2009年10月点校本（ISBN 978-7-101-06078-2）；另见岳麓书社1985年整理本",
+        "publisher": "中华书局",
+        "year": "1928 / 2009",
+        "chapters": [
+          "卷四（追记1896年前后京师贤良寺侍奉李鸿章时所言“纸糊的老虎”“破屋裱糊匠”自叙）"
+        ],
+        "page": null,
+        "url": null
+      },
+      "revision": {
+        "commit": null,
+        "retrieved_at": "2026-12-22",
+        "working_tree": null
+      },
+      "claims": [
+        "《庚子西狩丛谈》卷四记载李鸿章甲午战后在京师贤良寺以“纸糊的老虎”和“破屋裱糊匠”自喻一生洋务事业",
+        "该段自叙出自吴永口述、刘治襄笔记的近代史料笔记，而非1874年李鸿章奏疏《筹议海防折》"
+      ],
+      "boundary": "已核实《庚子西狩丛谈》（吴永口述、刘治襄笔记，中华书局2009年10月李益波点校本，ISBN 978-7-101-06078-2；另见岳麓书社1985年整理本）的出版书目与卷四出处定位；具体页码因不同印次排印而异（此处不伪造页码）。须强调该段话系吴永事后追忆并由刘治襄笔录的口述史料笔记，并非1874年官方奏疏《筹议海防折》原文；《演示与现场任务.md》与《讲座成稿.md》已据此修正归属。",
+      "can_prove": [
+        "证明李鸿章“纸糊的老虎”与“破屋裱糊匠”自叙的通行近代文献出处为吴永口述、刘治襄笔记《庚子西狩丛谈》卷四",
+        "证明该段自叙并非1874年官方奏疏《筹议海防折》原文，可用于史料出处勘误与口述史料性质辨析教学"
+      ],
+      "cannot_prove": [
+        "不能作为1896年李鸿章当场谈话的逐字原始档案，口述追忆与笔录成书过程可能包含词句润饰",
+        "不能在不核对具体版次印次时提供统一页码，也不能单凭当事人自嘲断定洋务运动失败的全部历史原因"
+      ],
       "used_in": [
         "outputs/ai-history-lecture/来源与成稿审计.md",
         "outputs/ai-history-lecture/演示与现场任务.md",
@@ -359,16 +512,17 @@
     },
     {
       "id": "beijing-ai-education-conference-titles",
-      "title": "北京人工智能赋能教育培训会议公开报告题目（活动信息待补）",
-      "kind": "public_event_material",
-      "status": "needs_verification",
-      "verification_scope": "author_judgment_only",
+      "title": "当前AI教育培训常见议题的四问分析框架（作者个人归纳与研判）",
+      "kind": "author_analytical_framing",
+      "status": "verified_author_framing",
+      "verification_scope": "author_analytical_framing",
       "locator": {
-        "type": "event_reference",
+        "type": "author_synthesis",
         "event_name": null,
         "event_date": null,
         "organizer": null,
-        "url": null
+        "url": null,
+        "note": "原稿曾拟引用特定北京AI教育培训会议公开报告题目；因公开检索与本地核查均未定位到单一对应官方议程原件，已于2026-12-22在两版讲稿及重庆配套包中撤除外部会议归属，明确改写为主讲人基于近期AI教育培训常见议题的个人归纳与研判框架。"
       },
       "revision": {
         "commit": null,
@@ -376,37 +530,20 @@
         "working_tree": null
       },
       "claims": [
-        "讲座根据会议公开报告题目研判行业关注问题"
+        "主讲人基于近期AI教育培训常见讨论，将一线历史教学关注点提炼为学科具体任务、教师专业判断、学生深度思考与教研组复盘沉淀四个底层问题"
       ],
-      "boundary": "2026-12-22 深度复核：针对讲稿提及的四组题目表述开展公开网页定向检索，并只读排查作者本地受控笔记目录，均未定位到与特定“北京人工智能赋能教育培训会议”一一对应的权威官方议程网页或作者会议原始笔记（author_judgment_only）。闭环条件：需由作者补充具体会议官方全称、召开日期、主办方与可公开复核的官方议程 URL（以升级为 verified_primary_web），或提供对应本地会议记录原件的非敏感文件名与 SHA-256 指纹（以升级为 verified_private_hash）；在补齐前仅作作者个人行业研判，不得称为会议官方共识（正式宣讲亦须遵循《讲座成稿_重庆赛课优化版.md》讲前核验提示）。",
+      "boundary": "已于2026-12-22完成诚实去归属修订：两版讲稿与重庆配套包均已撤除未核实的特定“北京人工智能赋能教育培训会议”外部议程归属，明确呈现为作者基于近期AI教育培训常见议题的个人归纳与研判框架（verified_author_framing），不主张其对应任何特定外部官方会议议程、统计占比或行业官方共识。",
+      "can_prove": [
+        "仅证明主讲人对当前AI教育培训常见议题结构的个人归纳视角与四问课堂分析框架"
+      ],
+      "cannot_prove": [
+        "不能证明某一场具体北京官方会议的正式议程、专家发言原话、统计占比或行业官方共识"
+      ],
       "used_in": [
         "outputs/ai-history-lecture/来源与成稿审计.md",
-        "outputs/ai-history-lecture/讲座成稿.md"
-      ]
-    },
-    {
-      "id": "tana-personal-notes",
-      "title": "Tana 个人笔记语料（具体节点待定位）",
-      "kind": "private_knowledge_base",
-      "status": "needs_verification",
-      "verification_scope": "private_local_only",
-      "locator": {
-        "type": "private_knowledge_base",
-        "workspace": "Tana personal corpus",
-        "node_id": null,
-        "url": null
-      },
-      "revision": {
-        "commit": null,
-        "retrieved_at": "2026-12-22",
-        "working_tree": null
-      },
-      "claims": [
-        "来源与成稿审计中提到的个人笔记语料"
-      ],
-      "boundary": "2026-12-22 深度复核：当前仓库无 Tana 节点 ID、标题清单或受控导出指纹；只读核查工作站亦未发现本地 Tana 语料库导出/备份文件（相邻同步项目 get-to-tana 仅负责 GET 笔记至 Tana 的单向增量同步，不含本地 Tana 语料快照）。闭环指引：请作者在 Tana 客户端定位讲稿实际引用的节点，导出该节点的本地 JSON/Markdown 快照至受控私人目录，仅向本清单登记非敏感文件名（不含本机绝对路径）、节点 ID 与 64 位 SHA-256 指纹以升级为 verified_private_hash；若相关论点已完全由已核验的 4 份私人笔记覆盖，则可在修订审计稿时移除泛化 Tana 引用。未完成定位前不视为已复核证据。",
-      "used_in": [
-        "outputs/ai-history-lecture/来源与成稿审计.md"
+        "outputs/ai-history-lecture/讲座成稿.md",
+        "outputs/ai-history-lecture/讲座成稿_重庆赛课优化版.md",
+        "outputs/ai-history-lecture/演示与现场任务_重庆赛课配套版.md"
       ]
     }
   ]

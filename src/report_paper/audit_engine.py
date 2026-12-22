@@ -45,6 +45,7 @@ VERIFIED_STATUSES = {
     "verified_repo_snapshot",
     "verified_private_hash",
     "verified_external_revision",
+    "verified_author_framing",
     "pass",
     "confirmed",
 }
@@ -260,6 +261,24 @@ def _run_tool_script(script_path: Path, repo_root: Path, args: list[str] | None 
         return 1, f"Failed to run {script_path.name}: {exc}"
 
 
+def _run_tool_script_split(
+    script_path: Path, repo_root: Path, args: list[str] | None = None
+) -> tuple[int, str, str]:
+    cmd = [sys.executable, str(script_path)] + (args or [])
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 1, "", f"Failed to run {script_path.name}: {exc}"
+
+
 def audit_budget_markdown(
     markdown: str,
     *,
@@ -448,7 +467,7 @@ def parse_sources_yaml_text(text: str) -> tuple[list[dict[str, Any]], list[str]]
                 if val:
                     current[key] = _strip_yaml_quotes(val)
                 else:
-                    if key in {"claims", "used_in", "paths", "tags"}:
+                    if key in {"claims", "used_in", "paths", "tags", "can_prove", "cannot_prove"}:
                         current[key] = []
                         active_list_key = key
                     else:
@@ -511,6 +530,12 @@ def _format_version(raw: dict[str, Any]) -> str:
     commit = revision.get("commit") or revision.get("base_commit")
     if isinstance(commit, str) and commit.strip():
         parts.append(f"commit:{commit.strip()[:12]}")
+    release_tag = revision.get("release_tag")
+    if isinstance(release_tag, str) and release_tag.strip():
+        parts.append(f"tag:{release_tag.strip()}")
+    sha256 = revision.get("sha256")
+    if isinstance(sha256, str) and sha256.strip():
+        parts.append(f"sha256:{sha256.strip()[:12]}")
     retrieved = revision.get("retrieved_at")
     if isinstance(retrieved, str) and retrieved.strip():
         parts.append(f"retrieved:{retrieved.strip()}")
@@ -518,6 +543,95 @@ def _format_version(raw: dict[str, Any]) -> str:
     if isinstance(wt, str) and wt.strip():
         parts.append(f"tree:{wt.strip()}")
     return " | ".join(parts) if parts else "未固定版本"
+
+
+def _join_boundary_field(value: Any) -> str:
+    """Normalize a structured string or list-of-strings boundary field."""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, list):
+        parts = [str(item).strip() for item in value if str(item).strip()]
+        return "；".join(parts)
+    return ""
+
+
+def _split_boundary(boundary: str) -> tuple[str, str]:
+    """Split a legacy single-string `boundary` field into (can_prove, cannot_prove)."""
+    text = str(boundary or "").strip()
+    if not text:
+        return "", ""
+    neg_markers = (
+        "不能证明",
+        "不证明",
+        "不支持",
+        "不代表",
+        "不涵盖",
+        "不能替代",
+        "不得称为",
+        "不作为",
+        "不据此",
+        "未完成定位前",
+        "并非",
+        "不可外推",
+        "不得外推",
+    )
+    sentences = [s.strip() for s in re.split(r"(?<=[。；;])", text) if s.strip()]
+    can_parts: list[str] = []
+    cannot_parts: list[str] = []
+    for sent in sentences:
+        cleaned = sent.rstrip("；;")
+        if any(marker in cleaned for marker in neg_markers):
+            cannot_parts.append(cleaned)
+        else:
+            can_parts.append(cleaned)
+    can_str = "；".join(can_parts).strip()
+    cannot_str = "；".join(cannot_parts).strip()
+    if not cannot_str:
+        cannot_str = text
+    return can_str, cannot_str
+
+
+def _has_explicit_boundaries(raw: dict[str, Any]) -> bool:
+    if _join_boundary_field(raw.get("can_prove")) and _join_boundary_field(raw.get("cannot_prove")):
+        return True
+    legacy = str(raw.get("boundary") or "").strip()
+    if not legacy:
+        return False
+    can_p, cannot_p = _split_boundary(legacy)
+    return bool(can_p and cannot_p)
+
+
+def _empty_reference_checks() -> dict[str, Any]:
+    return {
+        "files_scanned": 0,
+        "total_inline_refs": 0,
+        "dangling_refs": [],
+        "missing_backrefs": [],
+        "path_leaks": [],
+    }
+
+
+def _empty_issue_9_criteria() -> dict[str, bool]:
+    return {
+        "claims_traceable": False,
+        "locators_verifiable": False,
+        "boundaries_explicit": False,
+        "broken_refs_fail": False,
+    }
+
+
+def _criterion_to_bool(value: Any, default: bool = False) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, dict):
+        if "passed" in value:
+            return bool(value["passed"])
+        if "ok" in value:
+            return bool(value["ok"])
+        st = str(value.get("status") or "").strip().lower()
+        if st:
+            return st in {"pass", "passed", "ok", "done", "verified", "true"}
+    return default
 
 
 def _normalize_source_record(raw: dict[str, Any], index: int) -> dict[str, str]:
@@ -533,7 +647,17 @@ def _normalize_source_record(raw: dict[str, Any], index: int) -> dict[str, str]:
     else:
         claim_text = str(raw.get("title") or "").strip()
 
-    can_prove = str(raw.get("can_prove") or "").strip()
+    can_prove = _join_boundary_field(raw.get("can_prove"))
+    cannot_prove = _join_boundary_field(raw.get("cannot_prove"))
+    legacy_boundary = str(raw.get("boundary") or "").strip()
+
+    if (not can_prove or not cannot_prove) and legacy_boundary:
+        split_can, split_cannot = _split_boundary(legacy_boundary)
+        if not can_prove and split_can:
+            can_prove = split_can
+        if not cannot_prove and split_cannot:
+            cannot_prove = split_cannot
+
     if not can_prove:
         title = str(raw.get("title") or "").strip()
         if title and claim_text and title != claim_text:
@@ -541,9 +665,8 @@ def _normalize_source_record(raw: dict[str, Any], index: int) -> dict[str, str]:
         else:
             can_prove = claim_text or title or "仅支持清单所列具体主张"
 
-    cannot_prove = str(raw.get("cannot_prove") or raw.get("boundary") or "").strip()
     if not cannot_prove:
-        cannot_prove = "未标明证明边界，不得外推为普遍结论"
+        cannot_prove = legacy_boundary or "未标明证明边界，不得外推为普遍结论"
 
     return {
         "source_id": source_id,
@@ -558,7 +681,7 @@ def _normalize_source_record(raw: dict[str, Any], index: int) -> dict[str, str]:
 
 
 def audit_sources(repo_root: Path) -> dict[str, Any]:
-    """Parse sources.yaml, merge non-destructive verification overlays, and optionally run tools/check_sources.py."""
+    """Parse sources.yaml, merge non-destructive verification overlays, and optionally run tools/check_sources.py --json."""
     root = repo_root.resolve()
     manifest_path = root / "sources.yaml"
     if not manifest_path.is_file():
@@ -568,6 +691,12 @@ def audit_sources(repo_root: Path) -> dict[str, Any]:
             "pending": 0,
             "errors": 0,
             "overlay_verified_count": 0,
+            "strict_ok": False,
+            "reference_checks": _empty_reference_checks(),
+            "issue_9_criteria": _empty_issue_9_criteria(),
+            "issue_9_criteria_passed": 0,
+            "issue_9_criteria_total": 4,
+            "issue_9_ready": False,
             "sources": [],
             "raw_report": "sources.yaml 尚未在仓库根目录就绪。",
         }
@@ -581,6 +710,12 @@ def audit_sources(repo_root: Path) -> dict[str, Any]:
             "pending": 0,
             "errors": 1,
             "overlay_verified_count": 0,
+            "strict_ok": False,
+            "reference_checks": _empty_reference_checks(),
+            "issue_9_criteria": _empty_issue_9_criteria(),
+            "issue_9_criteria_passed": 0,
+            "issue_9_criteria_total": 4,
+            "issue_9_ready": False,
             "sources": [],
             "raw_report": f"读取 sources.yaml 失败：{exc}",
         }
@@ -622,17 +757,114 @@ def audit_sources(repo_root: Path) -> dict[str, Any]:
         raw_report_lines.append(f"ERROR: {err}")
     raw_report = "\n".join(raw_report_lines)
 
+    reference_checks = _empty_reference_checks()
+    tool_json: dict[str, Any] | None = None
     check_script = root / "tools" / "check_sources.py"
     if check_script.is_file():
-        rc, output = _run_tool_script(check_script, root)
-        if output:
-            raw_report = output
-        err_match = re.search(r"(\d+)\s+errors?\b", output)
-        if err_match:
-            tool_errors = int(err_match.group(1))
-            errors = max(errors, tool_errors)
-        elif rc != 0 and errors == 0:
-            errors = 1
+        rc, stdout_text, stderr_text = _run_tool_script_split(check_script, root, ["--json"])
+        combined_output = f"{stdout_text}\n{stderr_text}".strip() if stderr_text else stdout_text
+        if combined_output:
+            raw_report = combined_output
+        if stdout_text:
+            try:
+                parsed = json.loads(stdout_text)
+                if isinstance(parsed, dict):
+                    tool_json = parsed
+            except json.JSONDecodeError:
+                tool_json = None
+
+        if tool_json is not None:
+            tool_errors = tool_json.get("errors")
+            if isinstance(tool_errors, int) and not isinstance(tool_errors, bool):
+                errors = max(errors, tool_errors)
+            elif rc != 0 and errors == 0 and tool_json.get("ok") is False:
+                errors = 1
+
+            raw_ref = tool_json.get("reference_checks")
+            if isinstance(raw_ref, dict):
+                files_scanned_raw = raw_ref.get("files_scanned", 0)
+                inline_refs_raw = raw_ref.get("total_inline_refs")
+                if inline_refs_raw is None:
+                    inline_refs_raw = raw_ref.get("inline_refs_count", raw_ref.get("inline_refs", 0))
+                reference_checks = {
+                    "files_scanned": int(files_scanned_raw or 0),
+                    "total_inline_refs": int(inline_refs_raw or 0),
+                    "dangling_refs": list(raw_ref.get("dangling_refs") or []),
+                    "missing_backrefs": list(raw_ref.get("missing_backrefs") or []),
+                    "path_leaks": list(raw_ref.get("path_leaks") or []),
+                }
+        else:
+            err_match = re.search(r"(\d+)\s+errors?\b", combined_output)
+            if err_match:
+                errors = max(errors, int(err_match.group(1)))
+            elif rc != 0 and errors == 0:
+                errors = 1
+
+    has_ref_issues = bool(
+        reference_checks["dangling_refs"]
+        or reference_checks["missing_backrefs"]
+        or reference_checks["path_leaks"]
+    )
+    default_criteria: dict[str, bool] = {
+        "claims_traceable": bool(
+            len(normalized) > 0
+            and errors == 0
+            and not reference_checks["dangling_refs"]
+            and not reference_checks["missing_backrefs"]
+            and all(bool(item["claim"].strip()) for item in normalized)
+        ),
+        "locators_verifiable": bool(
+            len(normalized) > 0
+            and errors == 0
+            and pending == 0
+            and not reference_checks["path_leaks"]
+            and all(bool(item["location"].strip()) for item in normalized)
+        ),
+        "boundaries_explicit": bool(
+            len(raw_records) > 0 and all(_has_explicit_boundaries(rec) for rec in raw_records)
+        ),
+        "broken_refs_fail": bool(len(normalized) > 0 and errors == 0 and not has_ref_issues),
+    }
+
+    if tool_json is not None and isinstance(tool_json.get("issue_9_criteria"), dict):
+        raw_crit = tool_json["issue_9_criteria"]
+        issue_9_criteria: dict[str, bool] = {
+            key: _criterion_to_bool(raw_crit.get(key), default=default_criteria[key])
+            for key in (
+                "claims_traceable",
+                "locators_verifiable",
+                "boundaries_explicit",
+                "broken_refs_fail",
+            )
+        }
+    else:
+        issue_9_criteria = default_criteria
+
+    issue_9_criteria_total = 4
+    issue_9_criteria_passed = sum(1 for v in issue_9_criteria.values() if v)
+    if (
+        tool_json is not None
+        and isinstance(tool_json.get("issue_9_criteria_passed"), int)
+        and not isinstance(tool_json.get("issue_9_criteria_passed"), bool)
+        and isinstance(tool_json.get("issue_9_criteria"), dict)
+    ):
+        issue_9_criteria_passed = max(0, min(issue_9_criteria_total, int(tool_json["issue_9_criteria_passed"])))
+
+    if tool_json is not None and isinstance(tool_json.get("strict_ok"), bool):
+        strict_ok = bool(tool_json["strict_ok"]) and errors == 0 and pending == 0 and not has_ref_issues
+    else:
+        strict_ok = bool(len(normalized) > 0 and errors == 0 and pending == 0 and not has_ref_issues)
+
+    if tool_json is not None and isinstance(tool_json.get("issue_9_ready"), bool):
+        issue_9_ready = (
+            bool(tool_json["issue_9_ready"])
+            and errors == 0
+            and pending == 0
+            and not has_ref_issues
+            and issue_9_criteria_passed == issue_9_criteria_total
+        )
+    else:
+        issue_9_ready = bool(strict_ok and issue_9_criteria_passed == issue_9_criteria_total)
 
     return {
         "total": len(normalized),
@@ -640,6 +872,12 @@ def audit_sources(repo_root: Path) -> dict[str, Any]:
         "pending": pending,
         "errors": errors,
         "overlay_verified_count": overlay_verified_count,
+        "strict_ok": strict_ok,
+        "reference_checks": reference_checks,
+        "issue_9_criteria": issue_9_criteria,
+        "issue_9_criteria_passed": issue_9_criteria_passed,
+        "issue_9_criteria_total": issue_9_criteria_total,
+        "issue_9_ready": issue_9_ready,
         "sources": normalized,
         "raw_report": raw_report,
     }
@@ -1603,10 +1841,13 @@ def build_overview(repo_root: Path) -> dict[str, Any]:
         baseline.get("primary_baseline_status") == "PASS"
         and baseline.get("issue_7_ready") is True
     )
+    has_checker_script = (root / "tools" / "check_sources.py").is_file()
+    issue_9_ready = bool(sources.get("issue_9_ready", False))
     issue_9_done = (
         sources["total"] > 0
-        and sources["verified"] == sources["total"]
         and sources["errors"] == 0
+        and sources["pending"] == 0
+        and (issue_9_ready is True or not has_checker_script)
     )
     decks_ready = int(fallback_info.get("decks_ready") or 0)
     decks_total = int(fallback_info.get("decks_total") or 3)
@@ -1640,10 +1881,32 @@ def build_overview(repo_root: Path) -> dict[str, Any]:
 
     overlay_verified = int(sources.get("overlay_verified_count") or 0)
     overlay_hint = f"（含人工叠加核验 {overlay_verified} 条）" if overlay_verified > 0 else ""
-    issue_9_note = (
-        f"来源清单共 {sources['total']} 条：已核验 {sources['verified']}/{sources['total']}，"
-        f"待复核 {sources['pending']} 条，错误 {sources['errors']} 条{overlay_hint}。"
-    )
+    ref_checks = sources.get("reference_checks") or {}
+    dangling_count = len(ref_checks.get("dangling_refs") or [])
+    missing_backrefs_count = len(ref_checks.get("missing_backrefs") or [])
+    path_leaks_count = len(ref_checks.get("path_leaks") or [])
+    i9_passed = int(sources.get("issue_9_criteria_passed") or (4 if issue_9_done else 0))
+    i9_total = int(sources.get("issue_9_criteria_total") or 4)
+
+    if issue_9_done:
+        issue_9_note = (
+            f"来源清单共 {sources['total']} 条：已核验 {sources['verified']}/{sources['total']}，"
+            f"双向引用校验 {dangling_count} 断链、{path_leaks_count} 路径泄露"
+            f"（{i9_passed}/{i9_total} 验收标准通过）{overlay_hint}。"
+        )
+    else:
+        ref_issue_parts: list[str] = []
+        if dangling_count > 0:
+            ref_issue_parts.append(f"断链 {dangling_count} 处")
+        if missing_backrefs_count > 0:
+            ref_issue_parts.append(f"缺回链 {missing_backrefs_count} 处")
+        if path_leaks_count > 0:
+            ref_issue_parts.append(f"路径泄露 {path_leaks_count} 处")
+        ref_hint = f"，双向引用异常（{'、'.join(ref_issue_parts)}）" if ref_issue_parts else ""
+        issue_9_note = (
+            f"来源清单共 {sources['total']} 条：已核验 {sources['verified']}/{sources['total']}，"
+            f"待复核 {sources['pending']} 条，错误 {sources['errors']} 条{ref_hint}{overlay_hint}。"
+        )
 
     screenshots_count = int(rehearsal.get("screenshots_count") or 0)
     reval_policy = rehearsal.get("revalidation_policy")

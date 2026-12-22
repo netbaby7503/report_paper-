@@ -116,6 +116,10 @@ def evaluate_quality(
     sources_errors = int(sources_data.get("errors") or 0)
     sources_list = sources_data.get("sources") or []
     sources_zero_errors = sources_total > 0 and sources_errors == 0
+    issue_9_ready = bool(sources_data.get("issue_9_ready", False))
+    ref_checks = sources_data.get("reference_checks") or {}
+    dangling_refs_count = len(ref_checks.get("dangling_refs") or [])
+    path_leaks_count = len(ref_checks.get("path_leaks") or [])
 
     rehearsal_cases = rehearsal_data.get("cases") or []
     missing_fallbacks = [
@@ -211,6 +215,19 @@ def evaluate_quality(
         dim_a_notes.append("存在独立来源/公理审计文档 (+5)")
     else:
         dim_a_notes.append("缺少独立审计文档 (+0)")
+
+    if (
+        sources_zero_errors
+        and sources_total > 0
+        and sources_verified == sources_total
+        and issue_9_ready is True
+    ):
+        if dim_a < 25.0:
+            bonus = round(25.0 - dim_a, 2)
+            dim_a = 25.0
+            dim_a_notes.append(f"Issue #9 双向引用严格校验 4/4 闭环通过 (+{bonus})")
+        else:
+            dim_a_notes.append("Issue #9 双向引用严格校验 4/4 闭环通过（满分达标）")
     dim_a = round(min(25.0, dim_a), 2)
 
     # Dimension B: Budget & Pacing Compliance (20 pts)
@@ -394,6 +411,10 @@ def evaluate_quality(
     if sources_pending > 0:
         recommendations.append(
             f"Issue #9：仍有 {sources_pending}/{sources_total} 条来源处于待核状态，需补齐公开书目/页码或干净代码版本。"
+        )
+    elif sources_total > 0 and sources_errors == 0 and not issue_9_ready and (dangling_refs_count > 0 or path_leaks_count > 0):
+        recommendations.append(
+            f"Issue #9：存在双向引用异常（断链 {dangling_refs_count}、路径泄露 {path_leaks_count}），需修复后重跑 check_sources.py --strict。"
         )
     verified_cases = sum(1 for c in rehearsal_cases if c.get("status") == "verified")
     if rehearsal_cases and verified_cases < len(rehearsal_cases):

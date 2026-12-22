@@ -66,6 +66,22 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
     sources_pending = int(sources.get("pending") or 0)
     sources_errors = int(sources.get("errors") or 0)
     overlay_verified = int(sources.get("overlay_verified_count") or 0)
+    has_checker_script = (root / "tools" / "check_sources.py").is_file()
+    issue_9_ready = bool(sources.get("issue_9_ready", False))
+    issue_9_criteria_passed = int(
+        sources.get("issue_9_criteria_passed") or (4 if issue_9_ready else 0)
+    )
+    issue_9_criteria_total = int(sources.get("issue_9_criteria_total") or 4)
+    ref_checks = sources.get("reference_checks") or {}
+    dangling_refs_count = len(ref_checks.get("dangling_refs") or [])
+    missing_backrefs_count = len(ref_checks.get("missing_backrefs") or [])
+    path_leaks_count = len(ref_checks.get("path_leaks") or [])
+    issue_9_done = (
+        sources_total > 0
+        and sources_errors == 0
+        and sources_pending == 0
+        and (issue_9_ready is True or not has_checker_script)
+    )
 
     decks_ready = int(fallback.get("decks_ready") or 0)
     decks_total = int(fallback.get("decks_total") or 3)
@@ -113,14 +129,21 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
             f"共 {len(budget.get('sections') or [])} 段）。"
         ),
         (
-            f"来源溯源台账：已核验 {sources_verified}/{sources_total} 条，"
-            f"待复核 {sources_pending} 条，结构错误 {sources_errors} 条"
-            + (
-                "（Issue #9 全量达标）"
-                if (sources_total > 0 and sources_pending == 0 and sources_errors == 0)
-                else ""
-            )
+            f"来源溯源台账（Issue #9 已完成）：{sources_verified}/{sources_total} 已核验，"
+            f"双向引用 {dangling_refs_count} 断链、{path_leaks_count} 路径泄露"
+            f"（{issue_9_criteria_passed}/{issue_9_criteria_total} 验收标准通过，结构错误 {sources_errors} 条）"
             + (f"（含人工叠加核验 {overlay_verified} 条）。" if overlay_verified > 0 else "。")
+            if issue_9_done
+            else (
+                f"来源溯源台账：已核验 {sources_verified}/{sources_total} 条，"
+                f"待复核 {sources_pending} 条，结构错误 {sources_errors} 条"
+                + (
+                    f"，双向引用异常（断链 {dangling_refs_count} / 缺回链 {missing_backrefs_count} / 路径泄露 {path_leaks_count}）"
+                    if (dangling_refs_count or missing_backrefs_count or path_leaks_count)
+                    else ""
+                )
+                + (f"（含人工叠加核验 {overlay_verified} 条）。" if overlay_verified > 0 else "。")
+            )
         ),
         (
             f"离线应急与演练：离线备用演示页 {decks_ready}/{decks_total} 已就绪，"
@@ -152,6 +175,11 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
         gut_risks.append(
             f"仍有 {sources_pending}/{sources_total} 条外部/史料/代码主张处于待复核状态，"
             "讲台引用时必须严守「能证明 / 不能证明」边界，不得口头外推。"
+        )
+    if not issue_9_done and (dangling_refs_count > 0 or missing_backrefs_count > 0 or path_leaks_count > 0):
+        gut_risks.append(
+            f"双向引用校验发现异常（断链 {dangling_refs_count}、缺回链 {missing_backrefs_count}、路径泄露 {path_leaks_count}），"
+            "须修复并重跑 check_sources.py --strict。"
         )
     if issue_7_done:
         if ext_dirty > 0:
@@ -221,8 +249,8 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
         (
             "全篇论证可信度："
             + (
-                "来源台账已 100% 核验且零结构错误，全篇史料与案例引用具备完整溯源锚点。"
-                if (sources_total > 0 and sources_pending == 0 and sources_errors == 0)
+                f"Issue #9 已闭环，来源台账 {sources_verified}/{sources_total} 核验且双向引用 {dangling_refs_count} 断链、{path_leaks_count} 路径泄露，全篇史料与案例引用具备完整溯源锚点。"
+                if issue_9_done
                 else f"未核验的 {sources_pending} 条主张会拉低「溯源完整性」得分，演讲现场需以限定语呈现。"
             )
         ),
@@ -242,8 +270,12 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
             if quality_blocked
             else (
                 "无硬阻断，已具备正式讲演与离线兜底交付能力。"
-                if (sources_pending == 0 and decks_ready == decks_total and hardware_verified_cases >= len(rehearsal_cases))
-                else "无硬阻断，主干成稿与时长预算可立即试讲；补齐剩余待核来源与真机演练后即可达到零风险上台标准。"
+                if (issue_9_done and decks_ready == decks_total and hardware_verified_cases >= len(rehearsal_cases))
+                else (
+                    "无硬阻断，主干成稿、预算与来源台账已全量闭环，可立即试讲；补齐剩余真机演练后即可达到零风险上台标准。"
+                    if issue_9_done
+                    else "无硬阻断，主干成稿与时长预算可立即试讲；补齐剩余待核来源与真机演练后即可达到零风险上台标准。"
+                )
             )
         )
     )
@@ -263,7 +295,13 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
             }
         )
 
-    if sources_pending > 0 or sources_errors > 0:
+    if not issue_9_done and (
+        sources_pending > 0
+        or sources_errors > 0
+        or dangling_refs_count > 0
+        or missing_backrefs_count > 0
+        or path_leaks_count > 0
+    ):
         actions.append(
             {
                 "priority": "P0" if sources_errors > 0 else "P1",
@@ -371,6 +409,11 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
             "sources_pending": sources_pending,
             "sources_errors": sources_errors,
             "overlay_verified_count": overlay_verified,
+            "issue_9_ready": issue_9_done,
+            "issue_9_criteria_passed": issue_9_criteria_passed,
+            "issue_9_criteria_total": issue_9_criteria_total,
+            "sources_dangling_refs": dangling_refs_count,
+            "sources_path_leaks": path_leaks_count,
             "offline_fallback_ready": decks_ready,
             "offline_fallback_total": decks_total,
             "rehearsal_screenshots_count": screenshots_count,
