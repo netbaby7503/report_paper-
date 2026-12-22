@@ -21,6 +21,82 @@ from report_paper.storage import (
     utc_now_iso,
 )
 
+EDITORIAL_STAGE_IDS: tuple[str, ...] = (
+    "intent",
+    "corpus",
+    "blueprint",
+    "evidence",
+    "text",
+    "audit",
+)
+ALLOWED_REVIEW_DECISIONS: frozenset[str] = frozenset(
+    {"approved", "revision_requested"}
+)
+
+
+def _default_stage_reviews() -> dict[str, dict[str, Any]]:
+    return {
+        stage_id: {
+            "stage_id": stage_id,
+            "status": "pending",
+            "reviewer": "",
+            "comment": "",
+            "updated_at": "",
+        }
+        for stage_id in EDITORIAL_STAGE_IDS
+    }
+
+
+def _compute_editorial_summary(stage_reviews: dict[str, dict[str, Any]]) -> tuple[int, str]:
+    approved_count = sum(
+        1
+        for sid in EDITORIAL_STAGE_IDS
+        if isinstance(stage_reviews.get(sid), dict)
+        and stage_reviews[sid].get("status") == "approved"
+    )
+    has_revision = any(
+        isinstance(stage_reviews.get(sid), dict)
+        and stage_reviews[sid].get("status") == "revision_requested"
+        for sid in EDITORIAL_STAGE_IDS
+    )
+    if approved_count == len(EDITORIAL_STAGE_IDS):
+        editorial_status = "APPROVED"
+    elif has_revision:
+        editorial_status = "REVISION_REQUESTED"
+    else:
+        editorial_status = "IN_REVIEW"
+    return approved_count, editorial_status
+
+
+def _ensure_editorial_review_state(project: dict[str, Any]) -> dict[str, Any]:
+    """Ensure stage_reviews, review_history, approved_stages_count, and editorial_status exist."""
+    raw_reviews = project.get("stage_reviews")
+    normalized: dict[str, dict[str, Any]] = _default_stage_reviews()
+    if isinstance(raw_reviews, dict):
+        for sid in EDITORIAL_STAGE_IDS:
+            existing = raw_reviews.get(sid)
+            if isinstance(existing, dict):
+                st = str(existing.get("status") or "pending").strip()
+                if st not in {"pending", "approved", "revision_requested"}:
+                    st = "pending"
+                normalized[sid] = {
+                    "stage_id": sid,
+                    "status": st,
+                    "reviewer": str(existing.get("reviewer") or ""),
+                    "comment": str(existing.get("comment") or ""),
+                    "updated_at": str(existing.get("updated_at") or ""),
+                }
+    project["stage_reviews"] = normalized
+
+    history = project.get("review_history")
+    if not isinstance(history, list):
+        project["review_history"] = []
+
+    approved_count, editorial_status = _compute_editorial_summary(normalized)
+    project["approved_stages_count"] = approved_count
+    project["editorial_status"] = editorial_status
+    return project
+
 
 def _sanitize_slug(title: str, salt: str) -> str:
     """Create a safe, collision-resistant ASCII slug with zero path traversal risk."""
@@ -460,6 +536,7 @@ def generate_project(repo_root: Path, payload: dict[str, Any]) -> dict[str, Any]
     char_count = sum(1 for ch in blueprint_md if not ch.isspace())
     project["word_count"] = char_count
     project["estimated_minutes"] = round(char_count / 220.0, 2)
+    _ensure_editorial_review_state(project)
 
     project_subdir.mkdir(parents=True, exist_ok=True)
     atomic_write_text(blueprint_path, blueprint_md)
@@ -504,6 +581,7 @@ def _hydrate_project_metrics(project: dict[str, Any], blueprint_path: Path) -> d
     project.setdefault("word_count", char_count)
     project.setdefault("estimated_minutes", round(char_count / 220.0, 2))
     project.setdefault("updated_at", project.get("created_at") or "")
+    _ensure_editorial_review_state(project)
     return project
 
 
@@ -667,9 +745,87 @@ def update_project(
     project["word_count"] = char_count
     project["estimated_minutes"] = round(char_count / 220.0, 2)
     project["updated_at"] = utc_now_iso()
+    _ensure_editorial_review_state(project)
 
     project_subdir.mkdir(parents=True, exist_ok=True)
     atomic_write_text(blueprint_path, blueprint_md)
+    atomic_write_json(json_path, project)
+    return project
+
+
+def review_project_stage(
+    repo_root: Path,
+    project_id: str,
+    payload: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Record an editorial gate decision for one of the 6 pipeline stages."""
+    if not isinstance(payload, dict):
+        raise ValueError("Request payload must be a JSON object")
+
+    raw_stage_id = payload.get("stage_id")
+    if not isinstance(raw_stage_id, str) or raw_stage_id.strip() not in EDITORIAL_STAGE_IDS:
+        raise ValueError(
+            f"Field 'stage_id' must be one of: {', '.join(EDITORIAL_STAGE_IDS)}"
+        )
+    stage_id = raw_stage_id.strip()
+
+    raw_decision = payload.get("decision")
+    if not isinstance(raw_decision, str) or raw_decision.strip() not in ALLOWED_REVIEW_DECISIONS:
+        raise ValueError("Field 'decision' must be 'approved' or 'revision_requested'")
+    decision = raw_decision.strip()
+
+    raw_reviewer = payload.get("reviewer")
+    if raw_reviewer is not None and not isinstance(raw_reviewer, str):
+        raise ValueError("Field 'reviewer' must be a string")
+    reviewer = (
+        raw_reviewer.strip()
+        if isinstance(raw_reviewer, str) and raw_reviewer.strip()
+        else "周老师"
+    )
+
+    raw_comment = payload.get("comment", "")
+    if raw_comment is None:
+        raw_comment = ""
+    if not isinstance(raw_comment, str):
+        raise ValueError("Field 'comment' must be a string")
+    comment = raw_comment.strip()
+
+    _, json_path, _, blueprint_path = _resolve_project_paths(repo_root, project_id)
+    if project_id in RESERVED_PROJECT_IDS or not json_path.is_file():
+        return None
+
+    try:
+        project = json.loads(json_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Failed to load project '{project_id}': {exc}") from exc
+    if not isinstance(project, dict):
+        return None
+
+    _hydrate_project_metrics(project, blueprint_path)
+
+    now_iso = utc_now_iso()
+    project["stage_reviews"][stage_id] = {
+        "stage_id": stage_id,
+        "status": decision,
+        "reviewer": reviewer,
+        "comment": comment,
+        "updated_at": now_iso,
+    }
+    project["review_history"].append(
+        {
+            "stage_id": stage_id,
+            "decision": decision,
+            "reviewer": reviewer,
+            "comment": comment,
+            "timestamp": now_iso,
+        }
+    )
+
+    approved_count, editorial_status = _compute_editorial_summary(project["stage_reviews"])
+    project["approved_stages_count"] = approved_count
+    project["editorial_status"] = editorial_status
+    project["updated_at"] = now_iso
+
     atomic_write_json(json_path, project)
     return project
 

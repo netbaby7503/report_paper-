@@ -13,6 +13,7 @@ from report_paper.audit_engine import run_full_audit
 from report_paper.doctor import format_doctor_report, run_doctor
 from report_paper.exporter import export_presenter_bundle
 from report_paper.pipeline import generate_project
+from report_paper.pm_report import build_pm_report, format_pm_report
 from report_paper.server import create_server
 
 
@@ -105,14 +106,14 @@ def _cmd_generate(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_doctor(args: argparse.Namespace) -> int:
+def _cmd_pm_report(args: argparse.Namespace) -> int:
     repo_root = detect_repo_root(args.repo_root)
-    report = run_doctor(repo_root, port=args.port)
+    report = build_pm_report(repo_root)
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
-        print(format_doctor_report(report))
-    return 0 if report["status"] in {"PASS", "WARN"} else 1
+        print(format_pm_report(report))
+    return 0
 
 
 def _cmd_export(args: argparse.Namespace) -> int:
@@ -218,11 +219,16 @@ def build_parser() -> argparse.ArgumentParser:
     exp_p.add_argument("--repo-root", default=None, help="仓库根目录路径（默认自动检测）")
     exp_p.set_defaults(func=_cmd_export)
 
-    doc_p = subparsers.add_parser("doctor", help="运行工作台自检（环境、角色、讲稿、来源、前端与端口）")
+    doc_p = subparsers.add_parser("doctor", help="运行工作台自检（环境、角色、讲稿、来源、前端、端口与离线包）")
     doc_p.add_argument("--json", action="store_true", help="以 JSON 格式输出自检结果")
     doc_p.add_argument("--port", type=int, default=8765, help="目标本地监听端口（默认 8765）")
     doc_p.add_argument("--repo-root", default=None, help="仓库根目录路径（默认自动检测）")
     doc_p.set_defaults(func=_cmd_doctor)
+
+    pm_p = subparsers.add_parser("pm-report", help="生成写作产品经理四段式汇报（What / Gut / So What / Now What）")
+    pm_p.add_argument("--json", action="store_true", help="以 JSON 格式输出汇报数据")
+    pm_p.add_argument("--repo-root", default=None, help="仓库根目录路径（默认自动检测）")
+    pm_p.set_defaults(func=_cmd_pm_report)
 
     return parser
 

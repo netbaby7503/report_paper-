@@ -13,12 +13,14 @@ from urllib.parse import parse_qs, unquote, urlparse
 from report_paper import __version__
 from report_paper.audit_engine import (
     audit_budget,
+    audit_code_baseline,
     audit_rehearsal,
     audit_sources,
     build_overview,
     get_git_commit_sha,
     run_full_audit,
 )
+from report_paper.corpus_search import DEFAULT_SEARCH_LIMIT, search_internal_corpus
 from report_paper.exporter import build_presenter_bundle
 from report_paper.pipeline import (
     delete_project,
@@ -26,8 +28,10 @@ from report_paper.pipeline import (
     generate_project,
     get_project,
     list_projects,
+    review_project_stage,
     update_project,
 )
+from report_paper.pm_report import build_pm_report
 from report_paper.quality_scorer import evaluate_quality
 from report_paper.roles_registry import (
     discover_manuscripts,
@@ -178,6 +182,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._handle_api_get(raw_path, parsed.query)
             return
 
+        if raw_path == "/fallback" or raw_path.startswith("/fallback/"):
+            self._handle_fallback_get(raw_path)
+            return
+
         self._handle_static_get(raw_path)
 
     def do_POST(self) -> None:  # noqa: N802
@@ -242,6 +250,28 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 {"status": "saved", "source_id": source_id, "record": record},
                 status=HTTPStatus.OK,
             )
+            return
+
+        if raw_path.startswith("/api/projects/") and raw_path.endswith("/stage-review"):
+            rest = raw_path[len("/api/projects/") :]
+            encoded_id = rest[: -len("/stage-review")]
+            project_id = unquote(encoded_id)
+            if not is_safe_identifier(project_id):
+                self._send_json({"error": "Invalid project identifier"}, status=HTTPStatus.BAD_REQUEST)
+                return
+            try:
+                payload = self._read_json_body()
+                reviewed = review_project_stage(self.server.repo_root, project_id, payload)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return
+            except Exception as exc:  # pragma: no cover - defensive guard
+                self._send_json({"error": f"Internal error: {exc}"}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+            if reviewed is None:
+                self._send_json({"error": f"Project not found: {project_id}"}, status=HTTPStatus.NOT_FOUND)
+                return
+            self._send_json({"status": "reviewed", "project": reviewed}, status=HTTPStatus.OK)
             return
 
         self._send_json({"error": f"Unknown API endpoint: {raw_path}"}, status=HTTPStatus.NOT_FOUND)
@@ -360,6 +390,35 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
         if raw_path == "/api/audit/quality":
             self._send_json(evaluate_quality(root))
+            return
+
+        if raw_path == "/api/audit/baseline":
+            self._send_json(audit_code_baseline(root))
+            return
+
+        if raw_path == "/api/pm/report":
+            self._send_json(build_pm_report(root))
+            return
+
+        if raw_path == "/api/corpus/search":
+            q_val = (query.get("q") or [""])[0]
+            limit_raw = (query.get("limit") or [None])[0]
+            limit_val = DEFAULT_SEARCH_LIMIT
+            if limit_raw is not None:
+                try:
+                    limit_val = int(limit_raw)
+                except ValueError:
+                    self._send_json(
+                        {"error": "Query parameter 'limit' must be an integer"},
+                        status=HTTPStatus.BAD_REQUEST,
+                    )
+                    return
+            try:
+                results = search_internal_corpus(root, q_val, limit=limit_val)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return
+            self._send_json(results)
             return
 
         if raw_path == "/api/rehearsal":
@@ -490,6 +549,55 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             return
 
         self._send_json({"error": f"Unknown API endpoint: {raw_path}"}, status=HTTPStatus.NOT_FOUND)
+
+    def _handle_fallback_get(self, raw_path: str) -> None:
+        decoded_path = unquote(raw_path)
+        if "\x00" in decoded_path or "\\" in decoded_path:
+            self._send_json({"error": "Invalid fallback file path"}, status=HTTPStatus.BAD_REQUEST)
+            return
+
+        sub_path = decoded_path[len("/fallback") :]
+        parts = [part for part in sub_path.split("/") if part]
+        if any(part == ".." for part in parts):
+            self._send_json({"error": "Path traversal is not allowed"}, status=HTTPStatus.FORBIDDEN)
+            return
+
+        fallback_dir = (
+            self.server.repo_root / "outputs" / "ai-history-lecture" / "offline-fallback"
+        ).resolve()
+        if not fallback_dir.is_dir():
+            self._send_json(
+                {"error": "Offline fallback bundle directory not found"},
+                status=HTTPStatus.NOT_FOUND,
+            )
+            return
+
+        rel_path = "index.html" if not parts else "/".join(parts)
+        candidate = (fallback_dir / rel_path).resolve()
+        if not candidate.is_relative_to(fallback_dir):
+            self._send_json({"error": "Path traversal is not allowed"}, status=HTTPStatus.FORBIDDEN)
+            return
+
+        if candidate.is_dir():
+            candidate = (candidate / "index.html").resolve()
+            if not candidate.is_relative_to(fallback_dir):
+                self._send_json({"error": "Path traversal is not allowed"}, status=HTTPStatus.FORBIDDEN)
+                return
+
+        if not candidate.is_file():
+            self._send_json(
+                {"error": f"Offline fallback asset not found: {decoded_path}"},
+                status=HTTPStatus.NOT_FOUND,
+            )
+            return
+
+        suffix = candidate.suffix.lower()
+        content_type = MIME_OVERRIDES.get(suffix)
+        if not content_type:
+            guessed, _ = mimetypes.guess_type(str(candidate))
+            content_type = guessed or "application/octet-stream"
+
+        self._send_bytes(candidate.read_bytes(), content_type)
 
     def _handle_static_get(self, raw_path: str) -> None:
         decoded_path = unquote(raw_path)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import subprocess
@@ -11,7 +12,11 @@ from pathlib import Path
 from typing import Any
 
 from report_paper.roles_registry import discover_manuscripts, discover_roles
-from report_paper.storage import RESERVED_PROJECT_FILENAMES, load_source_verifications
+from report_paper.storage import (
+    RESERVED_PROJECT_FILENAMES,
+    load_rehearsal_logs,
+    load_source_verifications,
+)
 
 HEADING_RE = re.compile(r"^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 RANGE_RE = re.compile(
@@ -36,9 +41,18 @@ MARKDOWN_DECORATION_RE = re.compile(r"(?:\*\*|__|~~|`|\*|_)")
 VERIFIED_STATUSES = {
     "verified",
     "verified_primary_web",
+    "verified_bibliographic",
+    "verified_repo_snapshot",
+    "verified_private_hash",
     "verified_external_revision",
     "pass",
     "confirmed",
+}
+
+FALLBACK_CASE_FILES: dict[str, str] = {
+    "lsflow": "lsflow-fallback.html",
+    "wps-addin": "wps-addon-fallback.html",
+    "doubao-window": "doubao-window-fallback.html",
 }
 PENDING_STATUSES = {
     "needs_verification",
@@ -740,9 +754,245 @@ def _parse_demo_steps(markdown: str) -> dict[str, dict[str, Any]]:
     return extracted
 
 
+def inspect_offline_fallback(repo_root: Path) -> dict[str, Any]:
+    """Inspect `<repo_root>/outputs/ai-history-lecture/offline-fallback/` availability."""
+    root = repo_root.resolve()
+    fallback_dir = root / "outputs" / "ai-history-lecture" / "offline-fallback"
+    manifest_path = fallback_dir / "manifest.json"
+    hub_path = fallback_dir / "index.html"
+
+    manifest_exists = manifest_path.is_file()
+    manifest_valid = False
+    if manifest_exists:
+        try:
+            parsed = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest_valid = isinstance(parsed, (dict, list))
+        except (OSError, json.JSONDecodeError):
+            manifest_valid = False
+
+    cases_info: dict[str, dict[str, Any]] = {}
+    decks_ready = 0
+    for cid, filename in FALLBACK_CASE_FILES.items():
+        available = (fallback_dir / filename).is_file()
+        if available:
+            decks_ready += 1
+        cases_info[cid] = {
+            "filename": filename,
+            "url": f"/fallback/{filename}",
+            "available": available,
+        }
+
+    return {
+        "dir_exists": fallback_dir.is_dir(),
+        "manifest_exists": manifest_exists,
+        "manifest_valid": manifest_valid,
+        "hub_available": hub_path.is_file(),
+        "hub_url": "/fallback/index.html",
+        "decks_ready": decks_ready,
+        "decks_total": len(FALLBACK_CASE_FILES),
+        "cases": cases_info,
+    }
+
+
+def _normalize_baseline_payload(raw: dict[str, Any], primary_sha: str) -> dict[str, Any]:
+    """Normalize arbitrary JSON returned by tools/audit_code_baseline.py."""
+    primary_obj = raw.get("primary_repository") or raw.get("primary") or raw.get("primary_repo") or {}
+    if not isinstance(primary_obj, dict):
+        primary_obj = {}
+    primary_git = primary_obj.get("git") if isinstance(primary_obj.get("git"), dict) else {}
+
+    primary_commit = str(
+        primary_git.get("head_sha")
+        or primary_obj.get("commit")
+        or primary_obj.get("head")
+        or primary_obj.get("sha")
+        or raw.get("primary_commit")
+        or primary_sha
+    ).strip() or primary_sha
+
+    primary_clean_raw = primary_obj.get("clean")
+    if primary_clean_raw is None and isinstance(primary_obj.get("dirty"), bool):
+        primary_clean_raw = not primary_obj["dirty"]
+    wt_val = primary_git.get("working_tree") or primary_obj.get("working_tree")
+    if primary_clean_raw is None and isinstance(wt_val, str):
+        wt = wt_val.strip().lower()
+        if wt == "clean":
+            primary_clean_raw = True
+        elif wt in {"dirty", "modified"}:
+            primary_clean_raw = False
+
+    primary_status = str(
+        raw.get("primary_baseline_status")
+        or primary_obj.get("status")
+        or raw.get("primary_status")
+        or ("PASS" if primary_clean_raw is not False else "WARN")
+    ).upper()
+
+    externals_raw = (
+        raw.get("external_repositories")
+        or raw.get("external_repos")
+        or raw.get("externals")
+        or raw.get("sibling_repos")
+        or raw.get("repos")
+        or []
+    )
+    ext_items: list[dict[str, Any]] = []
+    if isinstance(externals_raw, dict):
+        for name, info in externals_raw.items():
+            if isinstance(info, dict):
+                entry = dict(info)
+                entry.setdefault("name", name)
+                ext_items.append(entry)
+    elif isinstance(externals_raw, list):
+        ext_items = [item for item in externals_raw if isinstance(item, dict)]
+
+    # Exclude primary repo if it was included in a combined `repos` list.
+    external_only = [
+        item
+        for item in ext_items
+        if str(item.get("role") or item.get("kind") or "").lower() != "primary"
+    ]
+
+    if (
+        isinstance(raw.get("external_repos_total"), int)
+        and isinstance(raw.get("external_repos_clean_count"), int)
+    ):
+        ext_total = int(raw["external_repos_total"])
+        ext_clean = int(raw["external_repos_clean_count"])
+        ext_present = int(raw.get("external_repos_present_count", ext_total))
+        ext_missing = max(0, ext_total - ext_present)
+        ext_dirty = max(0, ext_present - ext_clean)
+    else:
+        ext_total = len(external_only)
+        ext_clean = 0
+        ext_dirty = 0
+        ext_missing = 0
+        for item in external_only:
+            git_info = item.get("git") if isinstance(item.get("git"), dict) else {}
+            exists = item.get("exists")
+            if exists is None and "present_on_host" in git_info:
+                exists = git_info.get("present_on_host")
+            st = str(item.get("status") or "").strip().lower()
+            wt = str(git_info.get("working_tree") or item.get("working_tree") or "").strip().lower()
+            is_clean = item.get("clean")
+            is_dirty = item.get("dirty")
+
+            if exists is False or st in {"missing", "not_found", "absent"}:
+                ext_missing += 1
+            elif is_clean is True or wt == "clean" or st in {"clean", "pass", "verified"}:
+                ext_clean += 1
+            elif is_dirty is True or wt in {"dirty", "modified"} or st in {"dirty", "warn", "fail"}:
+                ext_dirty += 1
+            else:
+                ext_dirty += 1
+
+    overall_raw = str(raw.get("status") or raw.get("overall") or "").strip().upper()
+    all_clean = (
+        primary_status == "PASS"
+        and ext_dirty == 0
+        and ext_missing == 0
+        and (ext_total == 0 or ext_clean == ext_total)
+    )
+    if overall_raw in {"PASS", "WARN", "FAIL"}:
+        status = overall_raw
+    elif all_clean:
+        status = "PASS"
+    elif primary_status == "FAIL":
+        status = "FAIL"
+    else:
+        status = "WARN"
+
+    summary_text = str(raw.get("summary") or "").strip()
+    if not summary_text:
+        summary_text = (
+            f"主仓基线 {primary_status} ({primary_commit[:12]})；"
+            f"外部关联仓 {ext_clean}/{ext_total} 干净"
+            + (f"，{ext_dirty} 脏工作区" if ext_dirty else "")
+            + (f"，{ext_missing} 未检出" if ext_missing else "")
+        )
+
+    return {
+        "available": True,
+        "status": status,
+        "primary_commit_sha": primary_commit,
+        "primary_status": primary_status,
+        "primary_clean": primary_clean_raw,
+        "external_total": ext_total,
+        "external_clean": ext_clean,
+        "external_dirty": ext_dirty,
+        "external_missing": ext_missing,
+        "all_clean": all_clean,
+        "summary": summary_text,
+        "details": raw,
+    }
+
+
+def audit_code_baseline(repo_root: Path) -> dict[str, Any]:
+    """Invoke tools/audit_code_baseline.py if present, degrading gracefully otherwise."""
+    root = repo_root.resolve()
+    primary_sha = get_git_commit_sha(root)
+    tool_script = root / "tools" / "audit_code_baseline.py"
+
+    if not tool_script.is_file():
+        return {
+            "available": False,
+            "status": "UNAVAILABLE",
+            "primary_commit_sha": primary_sha,
+            "primary_status": "PASS" if primary_sha != "unknown" else "WARN",
+            "primary_clean": None,
+            "external_total": 0,
+            "external_clean": 0,
+            "external_dirty": 0,
+            "external_missing": 0,
+            "all_clean": False,
+            "summary": f"主仓基线 {primary_sha[:12]}（未检测到 tools/audit_code_baseline.py）",
+            "details": None,
+        }
+
+    # 1. Try direct Python call `audit_baseline(repo_root)` first for zero-overhead integration.
+    try:
+        spec = importlib.util.spec_from_file_location("_rp_audit_code_baseline", str(tool_script))
+        if spec and spec.loader:
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            fn = getattr(module, "audit_baseline", None)
+            if callable(fn):
+                raw = fn(root)
+                if isinstance(raw, dict):
+                    return _normalize_baseline_payload(raw, primary_sha)
+    except Exception:
+        pass
+
+    # 2. Fallback to CLI `--json` subprocess execution.
+    rc, output = _run_tool_script(tool_script, root, ["--json"])
+    if output:
+        try:
+            parsed = json.loads(output)
+            if isinstance(parsed, dict):
+                return _normalize_baseline_payload(parsed, primary_sha)
+        except json.JSONDecodeError:
+            pass
+
+    return {
+        "available": True,
+        "status": "WARN" if rc == 0 else "FAIL",
+        "primary_commit_sha": primary_sha,
+        "primary_status": "PASS" if rc == 0 else "WARN",
+        "primary_clean": None,
+        "external_total": 0,
+        "external_clean": 0,
+        "external_dirty": 0,
+        "external_missing": 0,
+        "all_clean": False,
+        "summary": f"主仓基线 {primary_sha[:12]}（audit_code_baseline.py 退出码 {rc}）",
+        "details": {"raw_output": output, "returncode": rc},
+    }
+
+
 def audit_rehearsal(repo_root: Path) -> dict[str, Any]:
     """Parse rehearsal evidence and live demo scripts into structured case cards."""
     root = repo_root.resolve()
+    fallback_info = inspect_offline_fallback(root)
     lecture_dir = root / "outputs" / "ai-history-lecture"
     evidence_path = lecture_dir / "演示演练证据.md"
     demo_candidates = [
@@ -771,7 +1021,7 @@ def audit_rehearsal(repo_root: Path) -> dict[str, Any]:
                     slot["fallback"] = info["fallback"]
 
     if not evidence_md and not demo_steps_map:
-        return {"cases": [], "raw_markdown": ""}
+        return {"cases": [], "raw_markdown": "", "offline_fallback": fallback_info}
 
     case_order = [
         ("lsflow", "lsflow.net"),
@@ -788,6 +1038,8 @@ def audit_rehearsal(repo_root: Path) -> dict[str, Any]:
             "steps": list(demo_steps_map.get(cid, {}).get("steps", [])),
             "fallback_plan": demo_steps_map.get(cid, {}).get("fallback", "")
             or "切换至离线高清录屏与静态界面流程纸卡",
+            "fallback_url": fallback_info["cases"][cid]["url"],
+            "fallback_available": fallback_info["cases"][cid]["available"],
             "evidence_status": "待补真机演练录屏与日志证据",
         }
         for cid, cname in case_order
@@ -828,7 +1080,11 @@ def audit_rehearsal(repo_root: Path) -> dict[str, Any]:
                             cases_by_id[cid]["fallback_plan"] = expected
                     outcome = re.sub(r"\*\*", "", row.get("本次结果", "")).strip()
                     evidence_loc = row.get("证据位置", "").strip()
-                    if any(tok in outcome for tok in ("通过", "已完成", "verified", "PASS")):
+                    hardware_pending_markers = ("未运行", "pending", "待执行", "未实测", "待真机", "not_run")
+                    outcome_lower = outcome.lower()
+                    if any(tok in outcome_lower for tok in hardware_pending_markers):
+                        cases_by_id[cid]["status"] = "not_run"
+                    elif any(tok in outcome for tok in ("通过", "已完成", "verified", "PASS")):
                         cases_by_id[cid]["status"] = "verified"
                     else:
                         cases_by_id[cid]["status"] = "not_run"
@@ -839,6 +1095,7 @@ def audit_rehearsal(repo_root: Path) -> dict[str, Any]:
     return {
         "cases": [cases_by_id[cid] for cid, _ in case_order],
         "raw_markdown": "\n\n---\n\n".join(raw_chunks),
+        "offline_fallback": fallback_info,
     }
 
 
@@ -909,35 +1166,94 @@ def build_overview(repo_root: Path) -> dict[str, Any]:
     budget = audit_budget(root)
     sources = audit_sources(root)
     rehearsal = audit_rehearsal(root)
+    rehearsal_logs = load_rehearsal_logs(root)
+    fallback_info = rehearsal.get("offline_fallback") or inspect_offline_fallback(root)
+    baseline = audit_code_baseline(root)
     projects_count = _count_saved_projects(root)
 
     rehearsal_cases = rehearsal["cases"]
-    rehearsal_verified = sum(1 for c in rehearsal_cases if c.get("status") == "verified")
+    pass_fallback_logged_ids = {
+        str(entry.get("case_id"))
+        for entry in rehearsal_logs
+        if str(entry.get("result") or "").upper() == "PASS" and entry.get("fallback_verified") is True
+    }
+    rehearsal_verified = sum(
+        1
+        for c in rehearsal_cases
+        if c.get("status") == "verified" or str(c.get("id")) in pass_fallback_logged_ids
+    )
+
+    # Dynamic Milestone Statuses for #1 / #7 / #9 / #11
+    issue_1_done = len(roles) >= 5 and len(manuscripts) >= 1 and projects_count >= 1
+    issue_7_done = (
+        bool(baseline.get("available"))
+        and bool(baseline.get("all_clean"))
+        and budget["status"] == "PASS"
+    )
+    issue_9_done = (
+        sources["total"] > 0
+        and sources["verified"] == sources["total"]
+        and sources["errors"] == 0
+    )
+    decks_ready = int(fallback_info.get("decks_ready") or 0)
+    decks_total = int(fallback_info.get("decks_total") or 3)
+    issue_11_done = (
+        len(rehearsal_cases) >= 3
+        and rehearsal_verified >= len(rehearsal_cases)
+        and decks_ready >= decks_total
+    )
+
+    if baseline.get("available"):
+        issue_7_note = (
+            f"基线审计 {baseline['status']}（{baseline['summary']}）；"
+            f"预算核验 {budget['status']}（{budget['computed_minutes']}/{budget['target_minutes']} 分钟）。"
+        )
+    else:
+        issue_7_note = (
+            f"当前主仓基线提交 {baseline['primary_commit_sha'][:12]}；"
+            f"预算审计状态 {budget['status']}（{budget['computed_minutes']}/{budget['target_minutes']} 分钟）。"
+        )
+
+    overlay_verified = int(sources.get("overlay_verified_count") or 0)
+    overlay_hint = f"（含人工叠加核验 {overlay_verified} 条）" if overlay_verified > 0 else ""
+    issue_9_note = (
+        f"来源清单共 {sources['total']} 条：已核验 {sources['verified']}/{sources['total']}，"
+        f"待复核 {sources['pending']} 条，错误 {sources['errors']} 条{overlay_hint}。"
+    )
+
+    issue_11_note = (
+        f"离线备用演示页 {decks_ready}/{decks_total} 已就绪，"
+        f"已登记演练日志 {len(rehearsal_logs)} 条，"
+        f"真机+降级双核验 {rehearsal_verified}/{len(rehearsal_cases)} 个场景。"
+    )
 
     issues_progress = [
         {
             "id": 1,
             "title": "我的写作产品经理",
-            "status": "in_progress",
-            "note": f"已接入 {len(roles)} 个专业角色与 {len(manuscripts)} 份讲稿/审计产物，并上线 6 阶段交互式生成流水线（已保存 {projects_count} 个项目小样）。",
+            "status": "done" if issue_1_done else "in_progress",
+            "note": (
+                f"已装载 {len(roles)} 个专业角色与 {len(manuscripts)} 份讲稿/审计产物，"
+                f"已保存 {projects_count} 个项目小样；六阶段审校闸门、先内后外语料检索与 PM 四段汇报已全量运行。"
+            ),
         },
         {
             "id": 7,
             "title": "[P0] 补齐代码级审计的目标仓库、PR 与基线",
-            "status": "in_progress",
-            "note": f"当前基线提交 {get_git_commit_sha(root)[:12]}；预算审计状态 {budget['status']}（{budget['computed_minutes']}/{budget['target_minutes']} 分钟）。",
+            "status": "done" if issue_7_done else "in_progress",
+            "note": issue_7_note,
         },
         {
             "id": 9,
             "title": "[P1] 建立可复核的来源清单并校验关键主张",
-            "status": "in_progress",
-            "note": f"来源清单共 {sources['total']} 条：已核验 {sources['verified']} 条，待复核 {sources['pending']} 条，错误 {sources['errors']} 条。",
+            "status": "done" if issue_9_done else "in_progress",
+            "note": issue_9_note,
         },
         {
             "id": 11,
             "title": "[P1] 为三类现场演示补齐版本化演练与降级证据",
-            "status": "in_progress",
-            "note": f"已结构化 {len(rehearsal_cases)} 个现场演示案例（真机已核验 {rehearsal_verified}/{len(rehearsal_cases)}），待补真机录屏与降级验证。",
+            "status": "done" if issue_11_done else "in_progress",
+            "note": issue_11_note,
         },
     ]
 

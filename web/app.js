@@ -130,6 +130,8 @@
     selectedPipelineStep: 0,
     health: null,
     overview: null,
+    pmReport: null,
+    isRefreshingPmReport: false,
     quality: null,
     roles: [],
     selectedRoleId: null,
@@ -150,6 +152,7 @@
     },
     isSavingSourceNote: false,
     rehearsal: [],
+    rehearsalFallback: null,
     rehearsalChecks: loadRehearsalChecks(),
     offlineDrillMode: false,
     rehearsalLogs: [],
@@ -169,6 +172,11 @@
     editorDirty: false,
     editorSaving: false,
     editorSavedAt: "",
+    stageReviewComment: "",
+    isReviewingStage: false,
+    corpusQuery: "",
+    corpusResults: null,
+    isSearchingCorpus: false,
     confirmDeleteProjectId: null,
     isDeletingProject: false,
     timeEstimate: null,
@@ -928,14 +936,28 @@
         item.steps || item.runbook || item.procedure || item.demo_steps || item["演练步骤"]
       );
 
+      const defaultFallbackUrls = [
+        "/fallback/lsflow-fallback.html",
+        "/fallback/wps-addon-fallback.html",
+        "/fallback/doubao-window-fallback.html",
+      ];
+      const itemId = item.id || `rehearsal-${idx + 1}`;
+      const fallbackUrlById = {
+        lsflow: "/fallback/lsflow-fallback.html",
+        "wps-addin": "/fallback/wps-addon-fallback.html",
+        "doubao-window": "/fallback/doubao-window-fallback.html",
+      };
+
       return {
-        id: item.id || `rehearsal-${idx + 1}`,
+        id: itemId,
         title: item.title || item.name || item.tool || `现场演练案例 ${idx + 1}`,
         tool: item.tool || item.platform || item.target || "",
         version: item.version || item.env || item.environment || "现场标准版",
         duration: item.duration || item.time_budget || item.minutes ? `${item.duration || item.time_budget || item.minutes}` : "5–8 分钟",
         url: item.url || "",
         evidence_status: item.evidence_status || "",
+        fallback_url: item.fallback_url || fallbackUrlById[itemId] || defaultFallbackUrls[idx] || "/fallback/index.html",
+        fallback_available: Boolean(item.fallback_available),
         prerequisites:
           prereqs.length > 0
             ? prereqs
@@ -1048,6 +1070,10 @@
       updated_at: p.updated_at || p.modified_at || p.created_at || "",
       stages,
       audit,
+      stage_reviews: p.stage_reviews || {},
+      review_history: Array.isArray(p.review_history) ? p.review_history : [],
+      approved_stages_count: Number(p.approved_stages_count ?? 0),
+      editorial_status: p.editorial_status || "IN_REVIEW",
       markdown: p.blueprint_markdown || p.markdown || p.full_markdown || p.content || "",
       raw: p,
     };
@@ -1088,6 +1114,7 @@
       apiGet("/api/projects"),
       apiGet("/api/audit/quality"),
       apiGet("/api/rehearsal/logs"),
+      apiGet("/api/pm/report"),
     ]);
 
     if (results[0].status === "fulfilled") state.overview = results[0].value;
@@ -1119,6 +1146,7 @@
     }
     if (results[5].status === "fulfilled") {
       state.rehearsal = normalizeRehearsal(results[5].value);
+      state.rehearsalFallback = results[5].value?.offline_fallback || null;
       if (state.rehearsal.length && !state.rehearsal.some((c) => c.id === state.rehearsalLogForm.case_id)) {
         state.rehearsalLogForm.case_id = state.rehearsal[0].id;
       }
@@ -1135,6 +1163,9 @@
     }
     if (results[8].status === "fulfilled") {
       state.rehearsalLogs = normalizeRehearsalLogs(results[8].value);
+    }
+    if (results[9].status === "fulfilled") {
+      state.pmReport = results[9].value;
     }
 
     updateSidebarBadges();
@@ -1509,6 +1540,131 @@
     `;
   }
 
+  function renderPmExecutiveReportCard() {
+    const pm = state.pmReport;
+    if (!pm) {
+      return `
+        <div class="card" data-testid="pm-executive-report">
+          <div class="section-header">
+            <div>
+              <div class="section-kicker">WRITING PM EXECUTIVE BRIEF · WHAT / GUT / SO WHAT / NOW WHAT</div>
+              <h2 class="section-title">写作产品经理四段式汇报卡</h2>
+            </div>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              id="btn-refresh-pm-report"
+              data-testid="btn-refresh-pm-report"
+              ${state.isRefreshingPmReport ? "disabled" : ""}
+            >
+              ${state.isRefreshingPmReport ? "刷新中…" : "刷新 PM 汇报"}
+            </button>
+          </div>
+          <p class="section-desc">正在汇总工作区实时遥测数据（角色、成稿、审校闸门、来源、离线包与代码基线）…</p>
+        </div>
+      `;
+    }
+
+    const what = pm.what || {};
+    const gut = pm.gut || {};
+    const soWhat = pm.so_what || {};
+    const nowWhat = pm.now_what || {};
+    const actions = Array.isArray(nowWhat.actions) ? nowWhat.actions : [];
+
+    return `
+      <div class="card" data-testid="pm-executive-report">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">WRITING PM EXECUTIVE BRIEF · ${escapeHtml(pm.framework || "What / Gut / So What / Now What")}</div>
+            <h2 class="section-title">写作产品经理汇报卡（实时态）</h2>
+            <p class="section-desc">
+              基于仓内真实指标自动合成，不虚报已完成项 · 生成时间 <span class="mono">${escapeHtml(formatTimestamp(pm.generated_at))}</span>
+            </p>
+          </div>
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            id="btn-refresh-pm-report"
+            data-testid="btn-refresh-pm-report"
+            ${state.isRefreshingPmReport ? "disabled" : ""}
+          >
+            ${state.isRefreshingPmReport ? "刷新中…" : "刷新汇报"}
+          </button>
+        </div>
+
+        <div class="pm-report-grid">
+          <section class="pm-quadrant is-what">
+            <div class="pm-quadrant-kicker">WHAT · 进展</div>
+            <h3 class="pm-quadrant-title">${escapeHtml(what.title || "当前进展")}</h3>
+            <p class="pm-quadrant-summary">${escapeHtml(what.summary || "")}</p>
+            <ul class="pm-list">
+              ${(what.bullets || []).map((b) => `<li>${escapeHtml(b)}</li>`).join("")}
+            </ul>
+          </section>
+
+          <section class="pm-quadrant is-gut">
+            <div class="pm-quadrant-kicker">GUT · 风险与手感判断</div>
+            <h3 class="pm-quadrant-title">${escapeHtml(gut.title || "风险与手感判断")}</h3>
+            <p class="pm-quadrant-summary">${escapeHtml(gut.summary || "")}</p>
+            <ul class="pm-list">
+              ${(gut.risks || []).map((r) => `<li>${escapeHtml(r)}</li>`).join("")}
+            </ul>
+          </section>
+
+          <section class="pm-quadrant is-sowhat">
+            <div class="pm-quadrant-kicker">SO WHAT · 对全篇与交付的影响</div>
+            <h3 class="pm-quadrant-title">${escapeHtml(soWhat.title || "对全篇与交付的影响")}</h3>
+            <p class="pm-quadrant-summary">${escapeHtml(soWhat.summary || "")}</p>
+            <ul class="pm-list">
+              ${(soWhat.impacts || []).map((imp) => `<li>${escapeHtml(imp)}</li>`).join("")}
+            </ul>
+          </section>
+
+          <section class="pm-quadrant is-nowwhat">
+            <div class="pm-quadrant-kicker">NOW WHAT · 下一步动作 (TOP 3)</div>
+            <h3 class="pm-quadrant-title">${escapeHtml(nowWhat.title || "下一步动作")}</h3>
+            <div class="pm-action-list">
+              ${actions
+                .map(
+                  (act, idx) => `
+                <div class="pm-action-item">
+                  <div class="pm-action-meta">
+                    <span class="badge ${act.priority === "P0" ? "badge-accent" : act.priority === "P1" ? "badge-amber" : "badge-slate"} mono">${escapeHtml(act.priority || `P${idx}`)}</span>
+                    <span class="badge badge-slate mono">${escapeHtml(act.issue || "#1")}</span>
+                    <span style="color:var(--ink-muted);font-size:11.5px;">${escapeHtml(act.owner || "")}</span>
+                  </div>
+                  <div>${escapeHtml(act.action || "")}</div>
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          </section>
+        </div>
+      </div>
+    `;
+  }
+
+  async function refreshPmReport() {
+    if (state.isRefreshingPmReport) return;
+    state.isRefreshingPmReport = true;
+    renderOverviewView();
+    try {
+      const [pmRes, ovRes] = await Promise.allSettled([
+        apiGet("/api/pm/report"),
+        apiGet("/api/overview"),
+      ]);
+      if (pmRes.status === "fulfilled") state.pmReport = pmRes.value;
+      if (ovRes.status === "fulfilled") state.overview = ovRes.value;
+      showToast("已刷新写作产品经理四段式汇报。", "success");
+    } catch (err) {
+      showToast(`刷新 PM 汇报失败：${err.message}`, "warn");
+    } finally {
+      state.isRefreshingPmReport = false;
+      renderOverviewView();
+    }
+  }
+
   function renderOverviewView() {
     const container = document.getElementById("view-overview");
     if (!container) return;
@@ -1568,6 +1724,9 @@
 
         <!-- Quality Score & 4 Hard Blockers Card -->
         ${renderQualityScoreCard()}
+
+        <!-- Writing PM Executive Report (What / Gut / So What / Now What) -->
+        ${renderPmExecutiveReportCard()}
 
         <!-- 6-Stage Writing PM Pipeline -->
         <div class="card" data-testid="pipeline-flow">
@@ -1634,7 +1793,7 @@
                     String(iss.status).toLowerCase()
                   );
                   return `
-                  <div class="issue-row" data-testid="issue-row-${escapeHtml(iss.number)}">
+                  <div class="issue-row ${isDone ? "is-done" : ""}" data-testid="issue-row-${escapeHtml(iss.number)}">
                     <span class="issue-id">#${escapeHtml(iss.number)}</span>
                     <div class="issue-body">
                       <div class="issue-title">${escapeHtml(iss.title)}</div>
@@ -1694,6 +1853,10 @@
         </div>
       </div>
     `;
+
+    document.getElementById("btn-refresh-pm-report")?.addEventListener("click", () => {
+      refreshPmReport();
+    });
 
     // Wire interactions
     container.querySelectorAll("[data-nav]").forEach((el) => {
@@ -2732,6 +2895,15 @@
             </p>
           </div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <a
+              class="btn btn-secondary btn-sm btn-fallback-link"
+              href="/fallback/index.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="btn-open-fallback-hub"
+            >
+              离线应急总控台 ↗
+            </a>
             <button
               type="button"
               class="btn ${state.offlineDrillMode ? "btn-primary" : "btn-secondary"} btn-sm"
@@ -2813,6 +2985,15 @@
                   </div>
 
                   <div class="rehearsal-footer">
+                    <a
+                      class="btn btn-primary btn-sm btn-fallback-link"
+                      href="${escapeHtml(c.fallback_url || "/fallback/index.html")}"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="btn-open-fallback-${cIdx}"
+                    >
+                      打开离线备用演示页 ↗
+                    </a>
                     <button type="button" class="btn btn-secondary btn-sm" data-check-all="${escapeHtml(c.id)}" data-check-count="${c.prerequisites.length}">
                       一键全部就绪
                     </button>
@@ -3491,6 +3672,254 @@
     }, 300);
   }
 
+  const EDITORIAL_REVIEW_STAGES = [
+    { id: "intent", label: "1. 意图审计" },
+    { id: "corpus", label: "2. 本体语料" },
+    { id: "blueprint", label: "3. 架构预算" },
+    { id: "evidence", label: "4. 故事实证" },
+    { id: "text", label: "5. 口语成稿" },
+    { id: "audit", label: "6. 品控闸门" },
+  ];
+
+  function renderCorpusSearchPanel() {
+    const res = state.corpusResults;
+    const categoryLabel = (cat) => {
+      if (cat === "role") return "角色规范";
+      if (cat === "manuscript") return "成稿产物";
+      if (cat === "source") return "来源台账";
+      if (cat === "project") return "项目小样";
+      return cat || "内部语料";
+    };
+
+    return `
+      <div class="card stack-md" data-testid="corpus-search-panel">
+        <div class="section-header" style="margin-bottom:0;">
+          <div>
+            <div class="section-kicker">INTERNAL-FIRST CORPUS SEARCH · 先内后外</div>
+            <h2 class="section-title" style="font-size:17px;">内部语料速查条</h2>
+          </div>
+          <span class="badge badge-emerald mono">internal_first</span>
+        </div>
+
+        <form class="corpus-search-bar" id="corpus-search-form">
+          <input
+            type="search"
+            class="form-input"
+            id="corpus-search-input"
+            data-testid="corpus-search-input"
+            value="${escapeHtml(state.corpusQuery)}"
+            placeholder="优先检索仓内角色规范、讲座成稿、sources.yaml 与已保存项目（如：lsflow / 150分钟 / 史料）…"
+          >
+          <button
+            type="submit"
+            class="btn btn-primary btn-sm"
+            id="btn-corpus-search"
+            data-testid="btn-corpus-search"
+            ${state.isSearchingCorpus ? "disabled" : ""}
+          >
+            ${state.isSearchingCorpus ? "检索中…" : "先查内部"}
+          </button>
+        </form>
+
+        <div class="corpus-results-list" data-testid="corpus-search-results">
+          ${
+            !res
+              ? `<div style="font-size:12.5px;color:var(--ink-muted);">输入关键词后将严格按「先内后外」原则检索本地角色规范、讲稿成稿、来源台账与项目小样。</div>`
+              : res.results && res.results.length
+              ? `
+                <div style="font-size:12px;color:var(--ink-muted);">
+                  共命中 <strong class="mono">${escapeHtml(res.total_matches)}</strong> 处内部资产（策略：<span class="mono">${escapeHtml(res.strategy || "internal_first")}</span>）
+                </div>
+                ${res.results
+                  .map(
+                    (hit, idx) => `
+                  <article class="corpus-hit-card" data-testid="corpus-hit-${idx}">
+                    <div class="corpus-hit-top">
+                      <span class="corpus-hit-title">${escapeHtml(hit.title)}</span>
+                      <div style="display:flex;align-items:center;gap:6px;">
+                        <span class="badge badge-slate">${escapeHtml(categoryLabel(hit.category))}</span>
+                        <span class="badge badge-emerald mono">score ${escapeHtml(hit.score)}</span>
+                      </div>
+                    </div>
+                    <div class="corpus-hit-meta">
+                      <span class="mono">${escapeHtml(hit.path)}:${escapeHtml(hit.line)}</span>
+                    </div>
+                    <p class="corpus-hit-snippet">${escapeHtml(hit.snippet)}</p>
+                  </article>
+                `
+                  )
+                  .join("")}
+              `
+              : `<div style="font-size:12.5px;color:var(--ink-muted);">未在本地内部语料中命中「${escapeHtml(res.query)}」，可按缺口决定是否触发外部权威核查。</div>`
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  async function runInternalCorpusSearch() {
+    const inputEl = document.getElementById("corpus-search-input");
+    const q = (inputEl ? inputEl.value : state.corpusQuery).trim();
+    state.corpusQuery = q;
+    if (!q) {
+      state.corpusResults = { query: "", total_matches: 0, strategy: "internal_first", results: [] };
+      renderStudioView();
+      return;
+    }
+    state.isSearchingCorpus = true;
+    renderStudioView();
+    try {
+      const data = await apiGet(`/api/corpus/search?q=${encodeURIComponent(q)}&limit=20`);
+      state.corpusResults = data;
+    } catch (err) {
+      showToast(`内部语料检索失败：${err.message}`, "warn");
+    } finally {
+      state.isSearchingCorpus = false;
+      renderStudioView();
+    }
+  }
+
+  function renderStageReviewPanel(bp) {
+    const reviews = bp.stage_reviews || {};
+    const approvedCount = Number(bp.approved_stages_count ?? 0);
+    const edStatus = String(bp.editorial_status || "IN_REVIEW").toUpperCase();
+
+    const badgeClass =
+      edStatus === "APPROVED"
+        ? "badge-emerald"
+        : edStatus === "REVISION_REQUESTED"
+        ? "badge-accent"
+        : "badge-amber";
+    const badgeLabel =
+      edStatus === "APPROVED"
+        ? `已全部放行 (${approvedCount}/6)`
+        : edStatus === "REVISION_REQUESTED"
+        ? `退回修改 (${approvedCount}/6)`
+        : `审校中 (${approvedCount}/6)`;
+
+    const stageStatusBadge = (st) => {
+      if (st === "approved") return `<span class="badge badge-emerald">已放行</span>`;
+      if (st === "revision_requested") return `<span class="badge badge-accent">退回修改</span>`;
+      return `<span class="badge badge-slate">待审</span>`;
+    };
+
+    return `
+      <div class="stage-review-panel" data-testid="stage-review-panel">
+        <div class="stage-review-header">
+          <div>
+            <div class="section-kicker">6-STAGE EDITORIAL GATE · 六阶段审校放行闸门</div>
+            <div style="font-size:13.5px;font-weight:700;color:var(--ink-primary);">主理人逐段裁定放行 / 打回修改</div>
+          </div>
+          <span class="badge ${badgeClass} mono" data-testid="editorial-status-badge">${escapeHtml(badgeLabel)}</span>
+        </div>
+
+        <input
+          type="text"
+          class="form-input"
+          id="input-stage-review-comment"
+          data-testid="input-stage-review-comment"
+          value="${escapeHtml(state.stageReviewComment)}"
+          placeholder="可选：填写审校批注或退回修改要求（点击下方「放行」或「打回」一并落盘）…"
+        >
+
+        <div class="stage-review-grid">
+          ${EDITORIAL_REVIEW_STAGES.map((st) => {
+            const rec = reviews[st.id] || { status: "pending", reviewer: "", comment: "" };
+            const stVal = rec.status || "pending";
+            const cardCls =
+              stVal === "approved"
+                ? "is-approved"
+                : stVal === "revision_requested"
+                ? "is-revision"
+                : "";
+            const noteText = rec.comment
+              ? `${rec.reviewer || "周老师"}：${rec.comment}`
+              : rec.reviewer
+              ? `裁定人：${rec.reviewer}`
+              : "尚未裁定";
+
+            return `
+              <div class="stage-gate-card ${cardCls}" data-testid="stage-gate-${escapeHtml(st.id)}">
+                <div class="stage-gate-top">
+                  <span class="stage-gate-name">${escapeHtml(st.label)}</span>
+                  ${stageStatusBadge(stVal)}
+                </div>
+                <div class="stage-gate-note">${escapeHtml(noteText)}</div>
+                <div class="stage-gate-actions">
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    data-review-stage="${escapeHtml(st.id)}"
+                    data-review-decision="approved"
+                    data-testid="btn-approve-stage-${escapeHtml(st.id)}"
+                    ${state.isReviewingStage ? "disabled" : ""}
+                  >
+                    放行
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    data-review-stage="${escapeHtml(st.id)}"
+                    data-review-decision="revision_requested"
+                    data-testid="btn-revise-stage-${escapeHtml(st.id)}"
+                    ${state.isReviewingStage ? "disabled" : ""}
+                  >
+                    打回
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  async function submitProjectStageReview(projectId, stageId, decision) {
+    if (!projectId || state.isReviewingStage) return;
+    const commentEl = document.getElementById("input-stage-review-comment");
+    const comment = (commentEl ? commentEl.value : state.stageReviewComment).trim();
+    state.isReviewingStage = true;
+    renderStudioView();
+
+    try {
+      const res = await apiPost(
+        `/api/projects/${encodeURIComponent(projectId)}/stage-review`,
+        {
+          stage_id: stageId,
+          decision,
+          reviewer: "周老师",
+          comment,
+        }
+      );
+      const updated = normalizeSingleProject(res);
+      state.currentBlueprint = updated;
+      const idx = state.projects.findIndex((p) => p.id === updated.id);
+      if (idx >= 0) {
+        state.projects[idx] = updated;
+      }
+      state.stageReviewComment = "";
+      showToast(
+        decision === "approved"
+          ? `阶段「${stageId}」已放行（当前 ${updated.approved_stages_count}/6）。`
+          : `阶段「${stageId}」已打回修改。`,
+        decision === "approved" ? "success" : "warn"
+      );
+      // Background refresh of PM report & overview telemetry
+      Promise.allSettled([apiGet("/api/pm/report"), apiGet("/api/overview")]).then(
+        ([pmRes, ovRes]) => {
+          if (pmRes.status === "fulfilled") state.pmReport = pmRes.value;
+          if (ovRes.status === "fulfilled") state.overview = ovRes.value;
+        }
+      );
+    } catch (err) {
+      showToast(`阶段审校提交失败：${err.message}`, "warn");
+    } finally {
+      state.isReviewingStage = false;
+      renderStudioView();
+    }
+  }
+
   function renderProjectEditorPanel(bp) {
     if (!bp) return "";
     if (state.editorProjectId !== bp.id) {
@@ -3571,6 +4000,8 @@
         <div class="estimator-bar" id="live-time-estimator" data-testid="live-time-estimator" aria-live="polite">
           ${renderLiveTimeEstimatorInner(est)}
         </div>
+
+        ${renderStageReviewPanel(bp)}
 
         <textarea
           class="editor-textarea"
@@ -3848,8 +4279,9 @@
           </div>
         </div>
 
-        <!-- Right Column: Interactive Editor + Live 6-Stage Generated Output -->
+        <!-- Right Column: Internal Corpus Search + Interactive Editor + Live 6-Stage Generated Output -->
         <div class="stack-lg">
+          ${renderCorpusSearchPanel()}
           ${renderProjectEditorPanel(state.currentBlueprint)}
           ${renderBlueprintOutputPanel(state.currentBlueprint)}
         </div>
@@ -3913,6 +4345,30 @@
           syncEditorWithProject(found, true);
           renderStudioView();
         }
+      });
+    });
+
+    // Internal-first Corpus Search bindings
+    document.getElementById("corpus-search-input")?.addEventListener("input", (e) => {
+      state.corpusQuery = e.target.value;
+    });
+    document.getElementById("corpus-search-form")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      runInternalCorpusSearch();
+    });
+
+    // 6-Stage Editorial Gate Review bindings
+    document.getElementById("input-stage-review-comment")?.addEventListener("input", (e) => {
+      state.stageReviewComment = e.target.value;
+    });
+    container.querySelectorAll("[data-review-stage]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (!state.currentBlueprint) return;
+        submitProjectStageReview(
+          state.currentBlueprint.id,
+          btn.dataset.reviewStage,
+          btn.dataset.reviewDecision
+        );
       });
     });
 

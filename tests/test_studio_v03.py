@@ -27,6 +27,7 @@ SRC_DIR = REPO_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+import report_paper
 from report_paper import __version__
 from report_paper.cli import main as cli_main
 from report_paper.doctor import run_doctor
@@ -85,6 +86,27 @@ def _build_v03_fixture(root: Path) -> None:
         "# 演示与现场任务（重庆赛课深化配套版）\n",
     )
     _write_text(root / "outputs" / "ai-history-lecture" / "variants" / "codex-7fbaaed" / "讲座成稿.md", base_lecture)
+
+    fallback_dir = root / "outputs" / "ai-history-lecture" / "offline-fallback"
+    _write_text(
+        fallback_dir / "manifest.json",
+        json.dumps(
+            {
+                "schema_version": 1,
+                "decks": [
+                    {"id": "lsflow", "file": "lsflow-fallback.html"},
+                    {"id": "wps-addin", "file": "wps-addon-fallback.html"},
+                    {"id": "doubao-window", "file": "doubao-window-fallback.html"},
+                ],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+    )
+    _write_text(fallback_dir / "index.html", "<!doctype html><html><body>Fallback Hub</body></html>")
+    _write_text(fallback_dir / "lsflow-fallback.html", "<!doctype html><html><body>lsflow</body></html>")
+    _write_text(fallback_dir / "wps-addon-fallback.html", "<!doctype html><html><body>wps</body></html>")
+    _write_text(fallback_dir / "doubao-window-fallback.html", "<!doctype html><html><body>doubao</body></html>")
 
     sources_manifest = {
         "schema_version": 1,
@@ -190,10 +212,11 @@ class TestV03EndpointsOnFixture(LiveServerTestCase):
         self.tmpdir.cleanup()
 
     def test_version_and_cors_methods(self) -> None:
-        self.assertEqual(__version__, "0.3.0")
+        self.assertEqual(__version__, report_paper.__version__)
+        self.assertRegex(__version__, r"^\d+\.\d+\.\d+$")
         st, headers, health = self.request_json("GET", "/api/health")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "0.3.0")
+        self.assertEqual(health["version"], report_paper.__version__)
         methods = headers.get("Access-Control-Allow-Methods", "")
         for verb in ("GET", "POST", "PUT", "DELETE", "OPTIONS"):
             self.assertIn(verb, methods)
@@ -652,11 +675,12 @@ class TestDoctorCLIAndLauncherV03(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             report = json.loads(proc.stdout)
-            self.assertEqual(report["version"], "0.3.0")
+            self.assertEqual(report["version"], report_paper.__version__)
             self.assertEqual(report["status"], "PASS")
-            self.assertEqual(report["summary"]["total"], 7)
+            self.assertEqual(report["summary"]["total"], 8)
             self.assertEqual(report["summary"]["failed"], 0)
-            self.assertEqual(len(report["checks"]), 7)
+            self.assertEqual(len(report["checks"]), 8)
+            self.assertIn("offline_fallback_bundle", {c["id"] for c in report["checks"]})
             # Ensure no probe file left behind
             leftovers = list((root / "projects").glob(".doctor_write_probe*"))
             self.assertEqual(leftovers, [])
@@ -703,8 +727,10 @@ class TestDoctorCLIAndLauncherV03(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         report = json.loads(proc.stdout)
+        self.assertEqual(report["version"], report_paper.__version__)
         self.assertIn(report["status"], ("PASS", "WARN"))
-        self.assertEqual(report["summary"]["total"], 7)
+        self.assertEqual(report["summary"]["total"], 8)
+        self.assertIn("offline_fallback_bundle", {c["id"] for c in report["checks"]})
 
         script = REPO_ROOT / "scripts" / "start_studio.sh"
         self.assertTrue(script.is_file())

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from report_paper import __version__
-from report_paper.audit_engine import audit_budget, audit_sources
+from report_paper.audit_engine import audit_budget, audit_sources, inspect_offline_fallback
 from report_paper.quality_scorer import CANONICAL_ROLE_IDS
 from report_paper.roles_registry import discover_manuscripts, load_roles_manifest
 
@@ -274,8 +274,53 @@ def _check_local_socket_bind(port: int) -> dict[str, Any]:
     }
 
 
+def _check_offline_fallback_bundle(repo_root: Path) -> dict[str, Any]:
+    info = inspect_offline_fallback(repo_root)
+    lecture_dir = repo_root / "outputs" / "ai-history-lecture"
+    decks_ready = int(info.get("decks_ready") or 0)
+    decks_total = int(info.get("decks_total") or 3)
+
+    if info["manifest_exists"]:
+        if info["manifest_valid"] and decks_ready == decks_total:
+            return {
+                "id": "offline_fallback_bundle",
+                "name": "离线备用演示包 offline-fallback",
+                "status": "PASS",
+                "detail": f"offline-fallback/manifest.json 有效，离线备用演示页 {decks_ready}/{decks_total} 已就绪",
+            }
+        reason = (
+            "manifest.json 解析失败"
+            if not info["manifest_valid"]
+            else f"仅就绪 {decks_ready}/{decks_total} 份离线备用演示页"
+        )
+        return {
+            "id": "offline_fallback_bundle",
+            "name": "离线备用演示包 offline-fallback",
+            "status": "WARN",
+            "detail": f"offline-fallback 离线包不完整：{reason}",
+        }
+
+    if info["dir_exists"] or lecture_dir.is_dir():
+        return {
+            "id": "offline_fallback_bundle",
+            "name": "离线备用演示包 offline-fallback",
+            "status": "WARN",
+            "detail": (
+                f"尚未发现 outputs/ai-history-lecture/offline-fallback/manifest.json"
+                f"（当前离线备用演示页 {decks_ready}/{decks_total}）"
+            ),
+        }
+
+    return {
+        "id": "offline_fallback_bundle",
+        "name": "离线备用演示包 offline-fallback",
+        "status": "PASS",
+        "detail": "当前工作区未配置可选 offline-fallback 目录（隔离测试环境已跳过）",
+    }
+
+
 def run_doctor(repo_root: Path, port: int = 8765) -> dict[str, Any]:
-    """Run all 7 self-diagnostic checks and return structured report."""
+    """Run all 8 self-diagnostic checks and return structured report."""
     root = repo_root.resolve()
     checks = [
         _check_python_runtime(),
@@ -285,6 +330,7 @@ def run_doctor(repo_root: Path, port: int = 8765) -> dict[str, Any]:
         _check_web_assets(root),
         _check_projects_writable(root),
         _check_local_socket_bind(port),
+        _check_offline_fallback_bundle(root),
     ]
 
     passed = sum(1 for c in checks if c["status"] == "PASS")

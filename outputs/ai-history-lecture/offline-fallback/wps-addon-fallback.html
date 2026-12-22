@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>案例二离线应急卡 · WPS 互动网页课件与翻页交接</title>
+  <style>
+    :root {
+      --bg: #0c1117;
+      --surface: #151c25;
+      --surface-2: #1c2633;
+      --border: #2c3a4b;
+      --text: #eef3f8;
+      --muted: #98a8bc;
+      --accent: #d99b38;
+      --green: #2fb37c;
+      --blue: #5299e6;
+      --red: #e05d5d;
+      --paper: #f7f4ec;
+      --paper-ink: #1e242b;
+      --paper-muted: #525d6b;
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      --font-mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 22px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .back-link {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 13px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f151c;
+    }
+
+    .back-link:hover { color: var(--text); border-color: var(--accent); }
+
+    .title-group h1 { font-size: 16px; font-weight: 700; }
+    .title-group p { font-size: 12px; color: var(--muted); }
+
+    .status-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .pill {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: #cbd5e1;
+    }
+
+    .pill-slide { border-color: rgba(82, 153, 230, 0.45); color: #93c5fd; }
+    .pill-beat { border-color: rgba(217, 155, 56, 0.45); color: #fcd38d; }
+    .pill-static { border-color: rgba(47, 179, 124, 0.45); color: #6ee7b7; background: rgba(47, 179, 124, 0.14); }
+
+    .stage-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 24px 16px;
+      gap: 16px;
+    }
+
+    .slide-frame {
+      width: 100%;
+      max-width: 1180px;
+      min-height: 540px;
+      background: linear-gradient(155deg, #151d28 0%, #10161f 100%);
+      border: 2px solid #304154;
+      border-radius: 16px;
+      padding: 26px 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.45);
+    }
+
+    .slide-frame.static-mode {
+      background: var(--paper);
+      color: var(--paper-ink);
+      border-color: #c7baa1;
+    }
+
+    .slide-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+    }
+
+    .slide-frame.static-mode .slide-top {
+      border-bottom-color: rgba(30, 36, 43, 0.16);
+    }
+
+    .slide-kicker {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+
+    .slide-frame.static-mode .slide-kicker { color: #8c5a10; }
+
+    .slide-title {
+      font-size: 24px;
+      font-weight: 700;
+    }
+
+    .wps-chip {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: rgba(82, 153, 230, 0.16);
+      color: #93c5fd;
+      border: 1px solid rgba(82, 153, 230, 0.35);
+      white-space: nowrap;
+    }
+
+    .slide-frame.static-mode .wps-chip {
+      background: #e9e0cc;
+      color: #4d3917;
+      border-color: #c5b492;
+    }
+
+    .slide-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    .beat-progress {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .beat-tab {
+      padding: 8px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(15, 21, 28, 0.65);
+      font-size: 12.5px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .beat-tab.active {
+      border-color: var(--accent);
+      background: rgba(217, 155, 56, 0.16);
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    .beat-tab.done {
+      border-color: rgba(47, 179, 124, 0.45);
+      color: #86efac;
+    }
+
+    .source-card {
+      background: rgba(11, 16, 22, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px 22px;
+      line-height: 1.75;
+    }
+
+    .source-card h3 {
+      font-size: 16px;
+      color: #f6c978;
+      margin-bottom: 10px;
+    }
+
+    .timeline-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 820px) {
+      .timeline-grid, .compare-grid, .static-grid { grid-template-columns: 1fr !important; }
+    }
+
+    .t-node {
+      background: var(--surface-2);
+      border: 1px solid #35475c;
+      border-top: 3px solid var(--accent);
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .t-date {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 700;
+      color: #f6c978;
+      margin-bottom: 6px;
+    }
+
+    .t-desc { font-size: 13px; color: #dbe5f0; }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .compare-col {
+      background: rgba(15, 22, 30, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      font-size: 13.5px;
+    }
+
+    .compare-col h4 {
+      font-size: 14px;
+      margin-bottom: 8px;
+      color: #93c5fd;
+    }
+
+    .boundary-strip {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 9px;
+      background: rgba(224, 93, 93, 0.14);
+      border: 1px solid rgba(224, 93, 93, 0.4);
+      font-size: 13px;
+      color: #fecaca;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .summary-card {
+      background: rgba(47, 179, 124, 0.1);
+      border: 1px solid rgba(47, 179, 124, 0.35);
+      border-radius: 12px;
+      padding: 18px;
+    }
+
+    .summary-card h3 {
+      font-size: 15px;
+      color: #6ee7b7;
+      margin-bottom: 8px;
+    }
+
+    .summary-card p { font-size: 13.5px; color: #dbe5f0; line-height: 1.65; }
+
+    .static-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .static-card {
+      background: #ffffff;
+      border: 1px solid #d5cab6;
+      border-radius: 10px;
+      padding: 14px 16px;
+      color: var(--paper-ink);
+      font-size: 13px;
+      line-height: 1.65;
+    }
+
+    .static-card h4 {
+      font-size: 14px;
+      color: #7c4d0e;
+      margin-bottom: 6px;
+    }
+
+    .slide-foot {
+      margin-top: 18px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(148, 163, 184, 0.22);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .slide-frame.static-mode .slide-foot {
+      border-top-color: rgba(30, 36, 43, 0.16);
+      color: var(--paper-muted);
+    }
+
+    .control-dock {
+      width: 100%;
+      max-width: 1180px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .controls-left {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .btn {
+      padding: 9px 15px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid transparent;
+      font-family: var(--font-sans);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #12161c;
+    }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .btn-fallback {
+      background: rgba(47, 179, 124, 0.16);
+      border-color: rgba(47, 179, 124, 0.45);
+      color: #6ee7b7;
+    }
+
+    .btn-fallback.active {
+      background: var(--green);
+      color: #091d15;
+    }
+
+    .handoff-log {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #93c5fd;
+      background: #0d1218;
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 8px;
+      max-width: 460px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="back-link" href="index.html">← 返回应急总控台</a>
+      <div class="title-group">
+        <h1>WPS 互动网页课件与翻页交接（离线演示卡）</h1>
+        <p>键盘 ArrowRight / Space 模拟翻页笔：先推进 Slide 1 内部 3 节拍，末态再交接切至 Slide 2</p>
+      </div>
+    </div>
+    <div class="status-pills">
+      <span class="pill pill-slide" data-testid="slide-indicator">幻灯片 1 / 2</span>
+      <span class="pill pill-beat" data-testid="beat-indicator">节拍 1 / 3</span>
+      <span class="pill" id="mode-indicator">互动嵌入模式</span>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <section class="slide-frame" id="slide-frame" aria-live="polite"></section>
+
+    <section class="control-dock" aria-label="翻页笔与备用页控制栏">
+      <div class="controls-left">
+        <button type="button" class="btn btn-secondary" id="btn-prev-beat" data-testid="btn-prev-beat">← 上一步（ArrowLeft）</button>
+        <button type="button" class="btn btn-primary" id="btn-advance-beat" data-testid="btn-advance-beat">推进下一步（ArrowRight / Space）→</button>
+        <button type="button" class="btn btn-fallback" id="btn-static-fallback" data-testid="btn-static-fallback">一键切换静态备用页（F）</button>
+      </div>
+      <div class="handoff-log" id="handoff-log">[就绪] 当前位于幻灯片 1 · 节拍 1/3，等待翻页输入</div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      let currentSlide = 1; // 1 or 2
+      let currentBeat = 1;  // 1, 2, 3 on Slide 1
+      let staticFallback = false;
+
+      const slideFrameEl = document.getElementById("slide-frame");
+      const slideIndicatorEl = document.querySelector('[data-testid="slide-indicator"]');
+      const beatIndicatorEl = document.querySelector('[data-testid="beat-indicator"]');
+      const modeIndicatorEl = document.getElementById("mode-indicator");
+      const btnAdvance = document.querySelector('[data-testid="btn-advance-beat"]');
+      const btnPrev = document.getElementById("btn-prev-beat");
+      const btnStatic = document.querySelector('[data-testid="btn-static-fallback"]');
+      const logEl = document.getElementById("handoff-log");
+
+      function setLog(msg) {
+        logEl.textContent = msg;
+      }
+
+      function renderStaticFallback() {
+        slideFrameEl.className = "slide-frame static-mode";
+        slideFrameEl.innerHTML =
+          '<div class="slide-top">' +
+            '<div>' +
+              '<div class="slide-kicker">静态兜底首帧 · ZERO-SCRIPT FALLBACK VIEW</div>' +
+              '<h2 class="slide-title">《独立宣言》通过、誊清与签署时序考订（全要素静态总览）</h2>' +
+            '</div>' +
+            '<span class="wps-chip">离线静态备用页 · 绝不翻车</span>' +
+          '</div>' +
+          '<div class="slide-body">' +
+            '<div class="static-grid">' +
+              '<div class="static-card">' +
+                '<h4>节拍 1｜认知冲突</h4>' +
+                '<p>托马斯·杰斐逊晚年回忆称“通过当天下午即完成全体签署”，与常规印象吻合，但属于个人晚年回忆史料。</p>' +
+              '</div>' +
+              '<div class="static-card">' +
+                '<h4>节拍 2｜官方档案时序（NARA）</h4>' +
+                '<p><strong>7月4日</strong>：通过印刷文本并公布；<br><strong>7月19日</strong>：决议用羊皮纸官方誊清；<br><strong>8月2日</strong>：大批代表开始签署，延续至秋冬季。</p>' +
+              '</div>' +
+              '<div class="static-card">' +
+                '<h4>节拍 3｜课堂追问与证明边界</h4>' +
+                '<p>追问：为何当事人回忆与官方记录出现时序差？<br>边界：可证明档案与回忆效力差异，不可过度推断“内部蓄意造假”。</p>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="slide-foot">' +
+            '<span>讲台话术：若设备不支持动态加载，一键切回静态矢量总览页，直接继续引导史料阅读。</span>' +
+            '<span>再按 F 或点击绿色按钮返回互动演示模式</span>' +
+          '</div>';
+      }
+
+      function renderSlide1() {
+        slideFrameEl.className = "slide-frame";
+        const beatTabs = [
+          { n: 1, label: "节拍 1｜抛出回忆冲突" },
+          { n: 2, label: "节拍 2｜拆解档案时序" },
+          { n: 3, label: "节拍 3｜划定证明边界" }
+        ].map(function (b) {
+          const cls = b.n === currentBeat ? "active" : (b.n < currentBeat ? "done" : "");
+          const mark = b.n < currentBeat ? "✓" : (b.n === currentBeat ? "●" : "○");
+          return '<div class="beat-tab ' + cls + '"><span>' + b.label + '</span><span>' + mark + '</span></div>';
+        }).join("");
+
+        let beatHtml = "";
+        if (currentBeat === 1) {
+          beatHtml =
+            '<div class="source-card">' +
+              '<h3>【材料二】托马斯·杰斐逊晚年回忆手稿（摘录）</h3>' +
+              '<p>“在那个庄严的日子里，代表们群情激愤……全体成员同仇敌忾，在通过后的当天下午便在桌前完成了对这一崇高文书的签署。”</p>' +
+              '<p style="margin-top:12px; color:#98a8bc; font-size:13px;">课堂学生动作：请先独立观察这则回忆，说说它印证了什么常识？我们能否仅凭当事人回忆就确定“7 月 4 日当天全体签字完毕”？</p>' +
+            '</div>';
+        } else if (currentBeat === 2) {
+          beatHtml =
+            '<div class="source-card">' +
+              '<h3>【材料一】美国国家档案馆（NARA）馆藏说明与大陆会议正式记录</h3>' +
+              '<p>大陆会议正式行政档案显示，《独立宣言》从通过到大规模签署经历了清晰的程序阶段：</p>' +
+              '<div class="timeline-grid">' +
+                '<div class="t-node"><div class="t-date">1776-07-04</div><div class="t-desc">大陆会议通过杰斐逊起草的无保留印刷文本，下令由主席约翰·汉考克签署并公布。</div></div>' +
+                '<div class="t-node"><div class="t-date">1776-07-19</div><div class="t-desc">大陆会议正式下达决议，命令将宣言用羊皮纸进行官方正式抄写（誊清）。</div></div>' +
+                '<div class="t-node"><div class="t-date">1776-08-02</div><div class="t-desc">羊皮纸正式手本呈递会议，大批代表当日开始签署，部分缺席代表延续至秋季及次年。</div></div>' +
+              '</div>' +
+            '</div>';
+        } else {
+          beatHtml =
+            '<div class="compare-grid">' +
+              '<div class="compare-col">' +
+                '<h4>官方行政档案（材料一）</h4>' +
+                '<p>形成于事件当时，服务于会议议事与法理存档，逐日记录程序动作，时序实证效力高。</p>' +
+              '</div>' +
+              '<div class="compare-col">' +
+                '<h4>当事人晚年回忆（材料二）</h4>' +
+                '<p>形成于多年之后，易将“通过”“誊清”“签署”多个高光场景压缩重叠，保留了情绪张力，但时序需以档案互证。</p>' +
+              '</div>' +
+            '</div>' +
+            '<div class="boundary-strip">' +
+              '<strong>证明边界提醒：</strong>已到达 Slide 1 网页内部末态（节拍 3/3）。再次按下翻页键（ArrowRight / Space），网页将释放翻页权并平滑交接至<strong>幻灯片 2</strong>。' +
+            '</div>';
+        }
+
+        slideFrameEl.innerHTML =
+          '<div class="slide-top">' +
+            '<div>' +
+              '<div class="slide-kicker">WPS 幻灯片 1 · 本地 HTML 互动对象嵌入区（无浏览器边框 / 无 Alt+Tab 切屏）</div>' +
+              '<h2 class="slide-title">史料实证微互动：《独立宣言》究竟何时签署？</h2>' +
+            '</div>' +
+            '<span class="wps-chip">本地离线包 · 内部节拍 ' + currentBeat + '/3</span>' +
+          '</div>' +
+          '<div class="slide-body">' +
+            '<div class="beat-progress">' + beatTabs + '</div>' +
+            beatHtml +
+          '</div>' +
+          '<div class="slide-foot">' +
+            '<span>当前焦点：本地互动网页拦截翻页输入 → 推进内部节拍</span>' +
+            '<span>主讲人提示：省下切窗口的 3 秒慌乱，把停留时间还给学生读史料</span>' +
+          '</div>';
+      }
+
+      function renderSlide2() {
+        slideFrameEl.className = "slide-frame";
+        slideFrameEl.innerHTML =
+          '<div class="slide-top">' +
+            '<div>' +
+              '<div class="slide-kicker">WPS 幻灯片 2 · 翻页权交接成功（回归常规幻灯片总结页）</div>' +
+              '<h2 class="slide-title">课中呈现复盘：技术退居幕后，学生回到史料前</h2>' +
+            '</div>' +
+            '<span class="wps-chip" style="border-color:rgba(47,179,124,0.45);color:#6ee7b7;background:rgba(47,179,124,0.14);">已平滑交接至 Slide 2</span>' +
+          '</div>' +
+          '<div class="slide-body">' +
+            '<div class="summary-grid">' +
+              '<div class="summary-card">' +
+                '<h3>1. 翻页交接顺畅</h3>' +
+                '<p>Slide 1 内先走完节拍 1→2→3，末态后单次按键自然翻入本页，全程不跳出 WPS 放映画面。</p>' +
+              '</div>' +
+              '<div class="summary-card">' +
+                '<h3>2. 聚焦学生动作</h3>' +
+                '<p>每按一次翻页笔，对应一个清晰的课堂观察任务：先读回忆、再对档案、最后说清证明边界。</p>' +
+              '</div>' +
+              '<div class="summary-card">' +
+                '<h3>3. 故障有硬退路</h3>' +
+                '<p>不承诺未经实测的“零延迟”，随时可按 F 一键切入静态备用首帧，保证公开课稳健收束。</p>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="slide-foot">' +
+            '<span>可按 ArrowLeft 退回 Slide 1 节拍 3，或点击【推进下一步】循环重演</span>' +
+            '<span>诚实说明：本页为离线演示模拟卡；真实 WPS 翻页笔按键映射仍须在现场设备实测</span>' +
+          '</div>';
+      }
+
+      function render() {
+        if (staticFallback) {
+          slideIndicatorEl.textContent = "静态备用页";
+          beatIndicatorEl.textContent = "全要素静态总览";
+          modeIndicatorEl.textContent = "静态兜底已启用";
+          modeIndicatorEl.className = "pill pill-static";
+          btnStatic.classList.add("active");
+          btnStatic.textContent = "✓ 退出静态备用页（F）";
+          btnAdvance.disabled = true;
+          btnPrev.disabled = true;
+          renderStaticFallback();
+          return;
+        }
+
+        modeIndicatorEl.textContent = "互动嵌入模式";
+        modeIndicatorEl.className = "pill";
+        btnStatic.classList.remove("active");
+        btnStatic.textContent = "一键切换静态备用页（F）";
+        btnAdvance.disabled = false;
+        btnPrev.disabled = (currentSlide === 1 && currentBeat === 1);
+
+        if (currentSlide === 1) {
+          slideIndicatorEl.textContent = "幻灯片 1 / 2";
+          beatIndicatorEl.textContent = "节拍 " + currentBeat + " / 3";
+          btnAdvance.textContent = currentBeat < 3
+            ? "推进内部节拍（" + currentBeat + "→" + (currentBeat + 1) + "）→"
+            : "末态交接：切至幻灯片 2 →";
+          renderSlide1();
+        } else {
+          slideIndicatorEl.textContent = "幻灯片 2 / 2";
+          beatIndicatorEl.textContent = "已交接（总结页）";
+          btnAdvance.textContent = "重新回到幻灯片 1 节拍 1 ↺";
+          renderSlide2();
+        }
+      }
+
+      function advance(sourceLabel) {
+        if (staticFallback) return;
+        if (currentSlide === 1 && currentBeat < 3) {
+          const prev = currentBeat;
+          currentBeat += 1;
+          setLog("[" + sourceLabel + "] 内部网页拦截 → Slide 1 节拍 " + prev + " → " + currentBeat);
+        } else if (currentSlide === 1 && currentBeat === 3) {
+          currentSlide = 2;
+          setLog("[" + sourceLabel + "] 到达网页末态 → 释放翻页权，交接切换至 Slide 2");
+        } else {
+          currentSlide = 1;
+          currentBeat = 1;
+          setLog("[" + sourceLabel + "] 演练循环重置 → 回到 Slide 1 节拍 1/3");
+        }
+        render();
+      }
+
+      function stepBack(sourceLabel) {
+        if (staticFallback) return;
+        if (currentSlide === 2) {
+          currentSlide = 1;
+          currentBeat = 3;
+          setLog("[" + sourceLabel + "] 返回 Slide 1 节拍 3/3");
+        } else if (currentBeat > 1) {
+          const prev = currentBeat;
+          currentBeat -= 1;
+          setLog("[" + sourceLabel + "] 内部网页回退 → 节拍 " + prev + " → " + currentBeat);
+        }
+        render();
+      }
+
+      function toggleStaticFallback() {
+        staticFallback = !staticFallback;
+        setLog(staticFallback
+          ? "[应急兜底] 已一键切入静态备用首帧（零动画稳定视图）"
+          : "[恢复互动] 已退出静态备用页，恢复 Slide " + currentSlide + (currentSlide === 1 ? " 节拍 " + currentBeat + "/3" : ""));
+        render();
+      }
+
+      btnAdvance.addEventListener("click", function () { advance("按钮点击"); });
+      btnPrev.addEventListener("click", function () { stepBack("按钮回退"); });
+      btnStatic.addEventListener("click", toggleStaticFallback);
+
+      document.addEventListener("keydown", function (event) {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        if (event.key === "ArrowRight" || event.key === " " || event.code === "Space") {
+          event.preventDefault();
+          advance(event.key === "ArrowRight" ? "翻页笔/ArrowRight" : "键盘/Space");
+        } else if (event.key === "ArrowLeft") {
+          event.preventDefault();
+          stepBack("翻页笔/ArrowLeft");
+        } else if (event.key === "f" || event.key === "F") {
+          event.preventDefault();
+          toggleStaticFallback();
+        }
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

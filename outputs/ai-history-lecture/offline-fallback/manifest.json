@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-22",
+  "baseline_commit": "aff77b0174d6e49b2cd8741fadd0d99f2c9359bc",
+  "offline_ready": true,
+  "hardware_rehearsal_status": "pending_live_hardware_recording",
+  "hub": {
+    "id": "offline-rehearsal-hub",
+    "title": "三类现场演示 · 离线应急总控台",
+    "path": "index.html",
+    "step_count": 3,
+    "bytes": 19336,
+    "sha256": "ae1b0ff5c9392ad5534ceb0dccdfd3f778a3d3112dbdd81e70aa7e45543fa9ab",
+    "offline_ready": true,
+    "required_testids": [
+      "offline-integrity-badge",
+      "hardware-status-badge",
+      "link-case-1",
+      "link-case-2",
+      "link-case-3"
+    ]
+  },
+  "cases": [
+    {
+      "id": "case-1-lsflow-gate",
+      "case_number": 1,
+      "title": "lsflow.net 11 步备课确认闸门离线演示卡",
+      "lecture_module": "模块四（65–85m）",
+      "path": "lsflow-fallback.html",
+      "step_count": 11,
+      "bytes": 34853,
+      "sha256": "2b8839ec2e7d555fc7eea872591a30d0141ece8b292f1f72a25d9fb3fc092080",
+      "offline_ready": true,
+      "hardware_rehearsal_status": "pending_live_hardware_recording",
+      "required_testids": [
+        "btn-approve-step",
+        "btn-next-step",
+        "step-indicator",
+        "gate-status"
+      ]
+    },
+    {
+      "id": "case-2-wps-addon-handoff",
+      "case_number": 2,
+      "title": "WPS 互动网页课件与翻页交接离线演示卡",
+      "lecture_module": "模块五（85–105m）",
+      "path": "wps-addon-fallback.html",
+      "step_count": 4,
+      "bytes": 23917,
+      "sha256": "7d35ba93098dc4f0a7db3565020c97f6ad0a42b7716e2a16d3039839919328ba",
+      "offline_ready": true,
+      "hardware_rehearsal_status": "pending_live_hardware_recording",
+      "required_testids": [
+        "btn-advance-beat",
+        "beat-indicator",
+        "slide-indicator",
+        "btn-static-fallback"
+      ]
+    },
+    {
+      "id": "case-3-doubao-window-fallback",
+      "case_number": 3,
+      "title": "豆包放映窗口与心跳过期降级离线演示卡",
+      "lecture_module": "模块六（105–125m）",
+      "path": "doubao-window-fallback.html",
+      "step_count": 4,
+      "bytes": 20872,
+      "sha256": "dfd091bd6e74c16b7de27b37de9aac8e162478561253d1359498fce33885cd34",
+      "offline_ready": true,
+      "hardware_rehearsal_status": "pending_live_hardware_recording",
+      "required_testids": [
+        "btn-enter-show",
+        "btn-exit-show",
+        "btn-simulate-heartbeat-loss",
+        "window-state-badge"
+      ]
+    }
+  ]
+}

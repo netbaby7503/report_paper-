@@ -2595,10 +2595,258 @@ a:focus-visible {
   .role-selector-grid,
   .rehearsal-grid,
   .form-row-2,
-  .quality-blockers-grid {
+  .quality-blockers-grid,
+  .pm-report-grid,
+  .stage-review-grid {
     grid-template-columns: 1fr;
   }
   .audit-pill {
     display: none;
+  }
+}
+
+/* =========================================================================
+   v0.4.0 Additions: Writing PM Executive Report, Corpus Search, 6-Stage Gates
+   ========================================================================= */
+
+.issue-row.is-done {
+  border-color: rgba(16, 128, 92, 0.28);
+  background: rgba(16, 128, 92, 0.04);
+}
+
+.pm-report-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.pm-quadrant {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pm-quadrant.is-what {
+  border-left: 3px solid var(--emerald);
+}
+
+.pm-quadrant.is-gut {
+  border-left: 3px solid var(--amber);
+}
+
+.pm-quadrant.is-sowhat {
+  border-left: 3px solid var(--accent);
+}
+
+.pm-quadrant.is-nowwhat {
+  border-left: 3px solid var(--ink-primary);
+}
+
+.pm-quadrant-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.pm-quadrant-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin: 0;
+}
+
+.pm-quadrant-summary {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+  margin: 0;
+}
+
+.pm-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+.pm-action-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pm-action-item {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.pm-action-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  flex-wrap: wrap;
+}
+
+.corpus-search-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.corpus-search-bar .form-input {
+  flex: 1;
+}
+
+.corpus-results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.corpus-hit-card {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.corpus-hit-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.corpus-hit-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.corpus-hit-meta {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.corpus-hit-snippet {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+  margin: 0;
+  word-break: break-word;
+}
+
+.stage-review-panel {
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.stage-review-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.stage-review-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.stage-gate-card {
+  padding: 10px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.stage-gate-card.is-approved {
+  border-color: rgba(16, 128, 92, 0.35);
+  background: rgba(16, 128, 92, 0.04);
+}
+
+.stage-gate-card.is-revision {
+  border-color: rgba(180, 52, 52, 0.35);
+  background: rgba(180, 52, 52, 0.04);
+}
+
+.stage-gate-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.stage-gate-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.stage-gate-note {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+  min-height: 16px;
+}
+
+.stage-gate-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.stage-gate-actions .btn {
+  flex: 1;
+  padding: 4px 8px;
+  font-size: 11.5px;
+}
+
+.btn-fallback-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+@media (max-width: 980px) {
+  .pm-report-grid,
+  .stage-review-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>案例一离线应急卡 · lsflow.net 11 步备课确认闸门</title>
+  <style>
+    :root {
+      --bg: #0e1318;
+      --surface: #161d26;
+      --surface-2: #1d2632;
+      --border: #2c3847;
+      --text: #edf2f7;
+      --muted: #98a6b8;
+      --accent: #d99b38;
+      --green: #2fb37c;
+      --green-bg: rgba(47, 179, 124, 0.14);
+      --amber: #e69d35;
+      --amber-bg: rgba(230, 157, 53, 0.14);
+      --red: #e05d5d;
+      --red-bg: rgba(224, 93, 93, 0.14);
+      --blue: #5299e6;
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      --font-mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .back-link {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 13px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #10161d;
+    }
+
+    .back-link:hover { color: var(--text); border-color: var(--accent); }
+
+    .title-block h1 { font-size: 17px; font-weight: 700; }
+    .title-block p { font-size: 12px; color: var(--muted); }
+
+    .topbar-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pill {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-family: var(--font-mono);
+    }
+
+    .pill-step {
+      background: rgba(82, 153, 230, 0.16);
+      color: #93c5fd;
+      border: 1px solid rgba(82, 153, 230, 0.35);
+    }
+
+    .pill-locked {
+      background: var(--amber-bg);
+      color: #fbd38d;
+      border: 1px solid rgba(230, 157, 53, 0.4);
+    }
+
+    .pill-approved {
+      background: var(--green-bg);
+      color: #6ee7b7;
+      border: 1px solid rgba(47, 179, 124, 0.4);
+    }
+
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 270px 1fr 310px;
+      min-height: calc(100vh - 68px);
+    }
+
+    @media (max-width: 1080px) {
+      .workspace { grid-template-columns: 220px 1fr; }
+      .right-rail { grid-column: 1 / -1; border-left: none; border-top: 1px solid var(--border); }
+    }
+
+    @media (max-width: 760px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .sidebar {
+      background: #121820;
+      border-right: 1px solid var(--border);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .sidebar-label {
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding: 4px 10px 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .step-btn {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 9px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      font-family: var(--font-sans);
+    }
+
+    .step-btn:hover:not(:disabled) {
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .step-btn.active {
+      background: var(--surface-2);
+      border-color: var(--accent);
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .step-btn.approved .step-icon { color: var(--green); }
+    .step-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      opacity: 0.85;
+      margin-right: 6px;
+    }
+
+    .step-icon {
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .main-stage {
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      overflow-y: auto;
+    }
+
+    .offline-banner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: rgba(217, 155, 56, 0.1);
+      border: 1px solid rgba(217, 155, 56, 0.35);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 12.5px;
+      color: #f6d594;
+    }
+
+    .quick-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn-ghost {
+      background: #10161d;
+      color: #cbd5e1;
+      border: 1px solid var(--border);
+      padding: 5px 10px;
+      border-radius: 7px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .btn-ghost:hover { border-color: var(--accent); color: var(--text); }
+
+    .stage-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .stage-header h2 {
+      font-size: 23px;
+      margin-bottom: 4px;
+    }
+
+    .stage-meta {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+    }
+
+    .card h3 {
+      font-size: 14px;
+      color: var(--accent);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .artifact-body {
+      font-size: 14px;
+      line-height: 1.7;
+      color: #e2e8f0;
+    }
+
+    .artifact-body ul {
+      padding-left: 18px;
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .boundary-alert {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 9px;
+      background: var(--red-bg);
+      border: 1px solid rgba(224, 93, 93, 0.4);
+      font-size: 13px;
+      color: #fecaca;
+    }
+
+    .teacher-note-box {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .teacher-note-box label {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .teacher-note-box textarea {
+      width: 100%;
+      min-height: 68px;
+      background: #0d1218;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      resize: vertical;
+    }
+
+    .gate-bar {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .gate-info {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .gate-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .btn {
+      padding: 10px 16px;
+      border-radius: 9px;
+      font-size: 13.5px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      cursor: pointer;
+      font-family: var(--font-sans);
+    }
+
+    .btn-revise {
+      background: transparent;
+      border-color: rgba(224, 93, 93, 0.5);
+      color: #fca5a5;
+    }
+
+    .btn-revise:hover { background: var(--red-bg); }
+
+    .btn-approve {
+      background: var(--green);
+      color: #081c14;
+    }
+
+    .btn-approve:hover { filter: brightness(1.06); }
+
+    .btn-next {
+      background: var(--accent);
+      color: #12161c;
+    }
+
+    .btn-next:disabled {
+      background: #27313d;
+      color: #6b7a8c;
+      cursor: not-allowed;
+      border-color: var(--border);
+    }
+
+    .right-rail {
+      background: #121820;
+      border-left: 1px solid var(--border);
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .cue-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 13px;
+    }
+
+    .cue-box h4 {
+      font-size: 13px;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    .cue-box p {
+      color: #d6e0ec;
+      line-height: 1.65;
+    }
+
+    .audit-log {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      color: var(--muted);
+      max-height: 260px;
+      overflow-y: auto;
+    }
+
+    .audit-log li {
+      padding: 7px 9px;
+      border-radius: 7px;
+      background: #0d1218;
+      border: 1px solid var(--border);
+    }
+
+    .audit-log li.ok { border-left: 3px solid var(--green); color: #a7f3d0; }
+    .audit-log li.warn { border-left: 3px solid var(--amber); color: #fde68a; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="back-link" href="index.html">← 返回应急总控台</a>
+      <div class="title-block">
+        <h1>lsflow.net · 11 步备课确认闸门（离线演示卡）</h1>
+        <p>课题示例：《美国的独立》高一历史常态课 · 状态机契约：教师未确认，下一步绝对锁定</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="pill pill-step" data-testid="step-indicator">步骤 0 / 10</span>
+      <span class="pill pill-locked" data-testid="gate-status">待教师确认（下一步已锁定）</span>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar" aria-label="11步状态机列表">
+      <div class="sidebar-label">
+        <span>状态机步骤 0–10</span>
+        <span id="approved-count">已锁定 0/11</span>
+      </div>
+      <div id="step-list"></div>
+    </aside>
+
+    <main class="main-stage">
+      <div class="offline-banner">
+        <span>离线应急模式：使用本地预置状态机演示“教师确认闸门”机制（不依赖云端网络，不代替真机账号实测）。</span>
+        <div class="quick-presets">
+          <button class="btn-ghost" type="button" id="btn-jump-step4">演练快捷：预审 0–3 步直达步骤 4（立意）</button>
+          <button class="btn-ghost" type="button" id="btn-jump-step6">演练快捷：预审 0–5 步直达步骤 6（史料）</button>
+          <button class="btn-ghost" type="button" id="btn-reset-all">重置至步骤 0</button>
+        </div>
+      </div>
+
+      <div class="stage-header">
+        <div>
+          <h2 id="step-title">步骤 0：项目初始化</h2>
+          <p class="stage-meta" id="step-input-summary"></p>
+        </div>
+      </div>
+
+      <section class="card">
+        <h3>
+          <span>AI 生成草案产物（待教师专业把关）</span>
+          <span id="revision-badge" style="font-family: var(--font-mono); font-size: 11px; color: var(--muted);">草案 v1</span>
+        </h3>
+        <div class="artifact-body" id="artifact-content"></div>
+        <div class="boundary-alert" id="boundary-warning"></div>
+
+        <div class="teacher-note-box">
+          <label for="teacher-note">教师审查与微调指令（模拟主讲人现场输入）：</label>
+          <textarea id="teacher-note" placeholder="可输入针对本班学情的微调要求，再点击【退回微调】或【确认并锁定本步】..."></textarea>
+        </div>
+      </section>
+
+      <section class="gate-bar" aria-label="教师确认闸门控制条">
+        <div class="gate-info" id="gate-description">
+          当前步骤处于<strong>教师待审挂起态</strong>：必须由教师核对史实、学情与证明边界后点击确认，状态机才会放行下一步。
+        </div>
+        <div class="gate-actions">
+          <button type="button" class="btn btn-revise" id="btn-revise-step" data-testid="btn-revise-step">退回微调草案</button>
+          <button type="button" class="btn btn-approve" id="btn-approve-step" data-testid="btn-approve-step">确认并锁定本步</button>
+          <button type="button" class="btn btn-next" id="btn-next-step" data-testid="btn-next-step" disabled>进入下一步 →</button>
+        </div>
+      </section>
+    </main>
+
+    <aside class="right-rail">
+      <div class="cue-box">
+        <h4>主讲人话术提示</h4>
+        <p id="speaker-cue"></p>
+      </div>
+      <div class="cue-box">
+        <h4>现场听众观察点</h4>
+        <p id="audience-prompt"></p>
+      </div>
+      <div class="cue-box" style="flex: 1;">
+        <h4>教师确认审计日志</h4>
+        <ul class="audit-log" id="audit-log">
+          <li class="warn">[初始化] 状态机就绪，步骤 0 等待教师确认闸门。</li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    (function () {
+      const STEPS = [
+        {
+          id: 0,
+          name: "项目初始化",
+          input: "输入：课题《美国的独立》｜学段：高一常态课（45分钟）｜学情卡点：学生易将宣言通过与独立战争结果简单画等号。",
+          draft: "<p>已建立备课工作空间，锁定单课课时（45分钟）与学生前置知识边界：学生已知英属北美十三殖民地概况，但对原始文献的成文时序与证据效力缺乏辨析训练。</p><ul><li>排除全自动一键生成完整教案模式</li><li>启用 0→10 分步教师审查闸门</li></ul>",
+          revisedDraft: "<p>【教师微调后 v2】已按本校高一学情收窄任务范围：聚焦《独立宣言》成文与签署的实证辨析，删去冗余背景铺陈，确保 45 分钟内留足 12 分钟学生读史料时间。</p>",
+          boundary: "闸门底线：必须先定义清楚“本班学生卡在哪一步”，严禁未定学情直接让模型吐出通用模板教案。",
+          cue: "“大家看左侧状态栏，0 到 10 一共 11 步。这不是目录，而是底层状态机契约：每一步没得到教师审查确认，下一步按钮绝对保持灰色锁定。”",
+          audience: "请观察右上角闸门状态与底部【进入下一步】按钮在教师确认前后的变化。"
+        },
+        {
+          id: 1,
+          name: "课标研读",
+          input: "输入：高中历史课程标准“史料实证”“历史解释”核心素养条目（以教师提供原文为准）。",
+          draft: "<p>提炼本课对应课标落点：</p><ul><li>能够区分不同类型史料（官方档案记录 vs 当事人晚年回忆）的实证效力差异。</li><li>能够结合 18 世纪北美独立运动的时空背景，对文献形成过程作出有证据边界的解释。</li></ul>",
+          revisedDraft: "<p>【教师微调后 v2】删除泛泛的“培养国际视野”大词，精准锚定两条可观察课标动词：“比对档案与回忆的时序差异”“标明史料证明边界”。</p>",
+          boundary: "核验提醒：所有课标引文须对照现行正式文本核实，模型不得自行补造条文编号。",
+          cue: "“先用课标把评价标尺立住，AI 只做结构化提取，不替我们决定哪条素养是本课重头戏。”",
+          audience: "对照常态课 45 分钟，这两条课标动作是否能在课堂上被直接观察到？"
+        },
+        {
+          id: 2,
+          name: "教材解读",
+          input: "输入：统编高中历史教材《中外历史纲要（下）》北美独立相关段落与配图。",
+          draft: "<p>梳理教材叙事主线与隐藏张力：</p><ul><li>教材叙述了 1776 年 7 月 4 日大陆会议发表《独立宣言》，宣告北美殖民地脱离英国独立。</li><li>潜在教学切口：学生普遍误以为“7 月 4 日当天全体代表在宣言上签字完毕”，适合引入档案与回忆的冲突检验。</li></ul>",
+          revisedDraft: "<p>【教师微调后 v2】明确区分教材主体结论与拓展探究材料：先夯实教材核心史实，再以 8 分钟微型史料辨析打通“史料实证”卡点。</p>",
+          boundary: "核验提醒：教材页码与原句须回核实体课本，禁止把拓展考订喧宾夺主成碎纸片考据课。",
+          cue: "“教材解读这一步，AI 帮我们找叙事线索，教师负责判断哪里该留白、哪里不能讲偏。”",
+          audience: "教材只有一句话带过的《独立宣言》，如何撬动一节有思维深度的常态课？"
+        },
+        {
+          id: 3,
+          name: "目标设计",
+          input: "输入：已锁定的步骤 1 课标落点 + 步骤 2 教材切口。",
+          draft: "<p>本课可观察学习目标（3 条）：</p><ul><li><strong>目标 1</strong>：依据时间轴准确说出 1776 年 7 月 4 日、7 月 19 日、8 月 2 日三个节点分别发生了什么。</li><li><strong>目标 2</strong>：比对官方档案与杰斐逊晚年回忆，说出至少 1 条两者出现时序冲突的可能原因。</li><li><strong>目标 3</strong>：写出 120 字微历史解释，明确区分“材料直接证明”与“不可过度推断”的内容。</li></ul>",
+          revisedDraft: "<p>【教师微调后 v2】进一步将目标 2 拆出分层支架：基础层只需圈出两段材料的冲突词句，进阶层解释“官方行政记录与个人记忆的实证差异”。</p>",
+          boundary: "闸门检查：拒绝“理解、掌握、感受”等不可测量动词，每条目标必须对应可见学生产物。",
+          cue: "“只有目标写到‘学生要圈什么、写什么’，后面的问题链和史料才不会跑偏。”",
+          audience: "请检查：如果删掉“理解”“体会”，这三条目标是否可以直接拿去验收课堂？"
+        },
+        {
+          id: 4,
+          name: "课堂立意",
+          input: "输入：步骤 0–3 全部已锁定产物｜核心演示节点（重庆赛课模块四重点）。",
+          draft: "<p>系统生成三条候选课堂立意草案，等待教师抉择：</p><ul><li><strong>草案 A（宏观革命叙事）</strong>：美国独立是资产阶级民主思想的伟大胜利。<em>（偏宏大套话）</em></li><li><strong>草案 B（制度建构视角）</strong>：从独立宣言到联邦宪法，看北美如何平衡自由与秩序。<em>（容量超 45 分钟）</em></li><li><strong>草案 C（证据与建构视角）</strong>：一份宣言的“诞生”不仅是 7 月 4 日的宣告，更是多方博弈、程序誊清与持续签署的政治实践；辨析档案与记忆的落差，才能走进真实历史。</li></ul>",
+          revisedDraft: "<p>【教师微调后 v2 · 选定并润色草案 C】核心立意锁定为：<strong>“读懂一份宣言的真实诞生：在档案与记忆的对照中理解北美独立的审慎程序与史料实证边界。”</strong>（已删去过度煽情修辞，紧扣高一学情。）</p>",
+          boundary: "核心闸门：AI 可以并行提出 3 条备选视角，但绝不能替教师裁定“哪条立意最适合我这班学生”。",
+          cue: "“现在系统在步骤 4 给出了三条不同维度的立意。我作为备课教师，认为第三条最契合学情，微调润色后，亲手点击【确认并锁定本步】。”",
+          audience: "听众思考：如果直接让通用大模型一键生成，它通常会给你草案 A、B 还是 C？为什么教师必须守住立意闸门？"
+        },
+        {
+          id: 5,
+          name: "问题链",
+          input: "输入：步骤 4 已锁定核心立意 + 步骤 3 可观察学习目标。",
+          draft: "<p>三层递进课堂问题链：</p><ul><li><strong>Q1（事实观察）</strong>：对比材料一与材料二，两则材料对《独立宣言》签署时间的说法究竟差在哪里？</li><li><strong>Q2（证据辨析）</strong>：杰斐逊是核心起草人，为何他的晚年回忆反而与大陆会议官方记录发生时序冲突？</li><li><strong>Q3（边界解释）</strong>：如果只给这一组材料，我们能证明什么？绝不能仅凭它推导出什么结论？</li></ul>",
+          revisedDraft: "<p>【教师微调后 v2】在 Q1 与 Q2 之间增加追问支架：“材料一形成于何时、由谁记录？材料二呢？”引导学生先看史料属性再下判断。</p>",
+          boundary: "对齐校验：检查问题链是否与步骤 3 的学习目标逐条闭环，避免出现“只问不证”的假开放题。",
+          cue: "“请注意问题链不是为了热闹，它要把步骤 4 的立意翻译成学生一步步跨过去的思维台阶。”",
+          audience: "观察从目标设计（步骤3）到问题链（步骤5），前后动作是否严格对齐。"
+        },
+        {
+          id: 6,
+          name: "史料研习",
+          input: "输入：步骤 5 问题链 + 经核验的史料包主题一｜核心演示节点（重庆赛课模块四重点）。",
+          draft: "<p><strong>【材料一】美国国家档案馆（NARA）馆藏说明与大陆会议正式记录</strong>：1776年7月4日通过印刷文本；7月19日决议用羊皮纸官方誊清；8月2日大批代表开始签署，部分代表延续至秋季甚至次年。</p><p style='margin-top:8px;'><strong>【材料二】托马斯·杰斐逊晚年回忆手稿（摘录）</strong>：“全体成员同仇敌忾，在通过后的当天下午便在桌前完成了对这一崇高文书的签署。”（后世史学家考证存在记忆重叠与时序错位）</p>",
+          revisedDraft: "<p>【教师微调后 v2】已为两则材料补全出处标注与时代语境提示卡，并在投影旁固定显示“官方行政记录 vs 个人晚年回忆”属性标签，防止学生直接把材料二当成客观事实。</p>",
+          boundary: "【证明边界警告】本组材料可证明：① 宣言通过、誊清与签署存在时序差；② 个人晚年回忆可能出现记忆重构。绝不能仅凭本组材料证明：代表们在 7 月 4 日内部存在分裂，或杰斐逊蓄意造假。",
+          cue: "“请大家看红色框里的‘证明边界警告’。请前排一位老师读一下：这则史料能证明什么？绝不能证明什么？”",
+          audience: "现场互动：识别史料来源、形成时间与证明边界，体会“教师才是史料实证把关人”。"
+        },
+        {
+          id: 7,
+          name: "教学活动",
+          input: "输入：步骤 5 问题链 + 步骤 6 已核验双史料。",
+          draft: "<p>课堂三段式实质性学习活动（总计 18 分钟）：</p><ul><li><strong>独立标注（5分钟）</strong>：学生用两种颜色笔圈出两则材料中表示时间与动作的关键词。</li><li><strong>同桌互证（6分钟）</strong>：按“档案形成时间—记录目的—可能误差”三栏填表，草拟一条解释。</li><li><strong>全班挑刺（7分钟）</strong>：展示典型误判，师生共同划定“有据推断”与“过度脑补”的红线。</li></ul>",
+          revisedDraft: "<p>【教师微调后 v2】压缩教师讲授 2 分钟，增加“同桌交换互查证据边界”环节，确保每位学生动手留下批注痕迹。</p>",
+          boundary: "活动红线：杜绝华而不实的“AI 角色扮演假穿越”，保证学生把时间花在读史料与写论证上。",
+          cue: "“技术省下来的备课体力，应该变成课堂上学生多出来的几分钟深度阅读和动笔表达。”",
+          audience: "检查每段活动是否都有学生可见的实质性动作与载体。"
+        },
+        {
+          id: 8,
+          name: "评价作业",
+          input: "输入：步骤 3 目标 + 步骤 7 学生课堂产物。",
+          draft: "<p>课内 120 字微历史解释评价量规：</p><ul><li><strong>史实准确（40%）</strong>：准确区分 7 月 4 日、7 月 19 日与 8 月 2 日的档案节点。</li><li><strong>实证意识（35%）</strong>：说明为何官方档案与晚年回忆效力不同。</li><li><strong>边界清晰（25%）</strong>：主动写出 1 条“本材料尚不能确认”的待核问题。</li></ul>",
+          revisedDraft: "<p>【教师微调后 v2】为高一学生提供一句示范句式：“基于材料一可确认……但仅凭现有材料尚不能推断……”，降低动笔门槛。</p>",
+          boundary: "评价底线：绝不用“端水式表扬”（如“很有创意、言之有理”）掩盖史实错误与越界推断。",
+          cue: "“好的评价量规不是给学生打个模糊分数，而是把‘证据边界’变成学生自己能对照检查的尺子。”",
+          audience: "思考：这 3 条评分项能否直接用于下周的常态课随堂反馈？"
+        },
+        {
+          id: 9,
+          name: "文稿组装",
+          input: "输入：步骤 0–8 全部经教师确认锁定的结构化节点。",
+          draft: "<p>已按“学情定位 → 课标目标 → 核心立意 → 问题链与双史料 → 活动与量规”组装完整教学设计成稿。</p><ul><li>所有经过教师修改的段落均保留修订溯源标记</li><li>自动附带《史料出处与证明边界核查附表》</li></ul>",
+          revisedDraft: "<p>【教师微调后 v2】导出课堂简版操作单（1 页纸打印版）与投屏提示卡，方便常态课直接带上讲台。</p>",
+          boundary: "组装原则：系统只拼接教师已确认过的模块，严禁在组装阶段悄悄补写未经审查的史料或结论。",
+          cue: "“前面每一步都有教师确认，到了第 9 步组装出来的才不是‘预制菜教案’，而是你自己的教学设计。”",
+          audience: "对比单轮对话框吐出的教案，这份组装稿最核心的差别在哪里？"
+        },
+        {
+          id: 10,
+          name: "知识沉淀",
+          input: "输入：步骤 9 成稿 + 课后真实教学观察与待核记录。",
+          draft: "<p>沉淀至教研组知识库的三类资产：</p><ul><li><strong>决策轨迹</strong>：为何放弃草案 A/B 而选择草案 C（立意取舍记录）。</li><li><strong>边界清单</strong>：已核实出处清单 + 本课暂未展开的待核延伸问题。</li><li><strong>迭代接口</strong>：下次同课异构时，只需回退修改步骤 0 学情或步骤 6 史料，不必推倒重来。</li></ul>",
+          revisedDraft: "<p>【教师微调后 v2】追加“课堂翻车/耗时超标复盘栏”，把不确定性与失败经验一并沉淀给备课组同行。</p>",
+          boundary: "沉淀价值：教研复盘不仅存成功样板，更要存“教师删改了 AI 的哪句话”以及“课堂哪里卡了壳”。",
+          cue: "“工具负责把判断拆成步骤，判断永远由教师承担。走到步骤 10，一次备课就变成了整个备课组可复用的专业经验。”",
+          audience: "完成 11 步闭环！可按右上角返回总控台或切换案例二继续演练。"
+        }
+      ];
+
+      let currentIndex = 0;
+      const approved = new Array(STEPS.length).fill(false);
+      const revised = new Array(STEPS.length).fill(false);
+      const notes = new Array(STEPS.length).fill("");
+
+      const stepListEl = document.getElementById("step-list");
+      const stepIndicatorEl = document.querySelector('[data-testid="step-indicator"]');
+      const gateStatusEl = document.querySelector('[data-testid="gate-status"]');
+      const approvedCountEl = document.getElementById("approved-count");
+      const stepTitleEl = document.getElementById("step-title");
+      const stepInputEl = document.getElementById("step-input-summary");
+      const artifactEl = document.getElementById("artifact-content");
+      const boundaryEl = document.getElementById("boundary-warning");
+      const revisionBadgeEl = document.getElementById("revision-badge");
+      const teacherNoteEl = document.getElementById("teacher-note");
+      const gateDescEl = document.getElementById("gate-description");
+      const btnApprove = document.querySelector('[data-testid="btn-approve-step"]');
+      const btnNext = document.querySelector('[data-testid="btn-next-step"]');
+      const btnRevise = document.querySelector('[data-testid="btn-revise-step"]');
+      const speakerCueEl = document.getElementById("speaker-cue");
+      const audiencePromptEl = document.getElementById("audience-prompt");
+      const auditLogEl = document.getElementById("audit-log");
+
+      function highestUnlockedIndex() {
+        let idx = 0;
+        while (idx < STEPS.length - 1 && approved[idx]) {
+          idx += 1;
+        }
+        return idx;
+      }
+
+      function addLog(message, kind) {
+        const li = document.createElement("li");
+        const now = new Date();
+        const ts = String(now.getHours()).padStart(2, "0") + ":" +
+          String(now.getMinutes()).padStart(2, "0") + ":" +
+          String(now.getSeconds()).padStart(2, "0");
+        li.className = kind || "";
+        li.textContent = "[" + ts + "] " + message;
+        auditLogEl.insertBefore(li, auditLogEl.firstChild);
+      }
+
+      function render() {
+        const step = STEPS[currentIndex];
+        const maxUnlocked = highestUnlockedIndex();
+        const doneCount = approved.filter(Boolean).length;
+
+        stepIndicatorEl.textContent = "步骤 " + step.id + " / 10";
+        approvedCountEl.textContent = "已锁定 " + doneCount + "/11";
+
+        if (approved[currentIndex]) {
+          gateStatusEl.textContent = "教师已确认锁定（闸门放行）";
+          gateStatusEl.className = "pill pill-approved";
+          btnApprove.textContent = "✓ 本步已确认锁定";
+          gateDescEl.innerHTML = "<strong>闸门已放行</strong>：步骤 " + step.id + " 产物已通过教师审查锁定，可以进入下一步（或点击退回微调重新锁定）。";
+        } else {
+          gateStatusEl.textContent = "待教师确认（下一步已锁定）";
+          gateStatusEl.className = "pill pill-locked";
+          btnApprove.textContent = "确认并锁定本步";
+          gateDescEl.innerHTML = "当前步骤处于<strong>教师待审挂起态</strong>：未点击【确认并锁定本步】前，步骤 " + Math.min(step.id + 1, 10) + " 保持锁定不可推进。";
+        }
+
+        const isLastStep = currentIndex === STEPS.length - 1;
+        if (isLastStep) {
+          btnNext.textContent = approved[currentIndex] ? "已完成 11 步闭环" : "请先确认步骤 10";
+          btnNext.disabled = true;
+        } else {
+          btnNext.textContent = "进入步骤 " + (step.id + 1) + "（" + STEPS[currentIndex + 1].name + "）→";
+          btnNext.disabled = !approved[currentIndex];
+        }
+
+        stepTitleEl.textContent = "步骤 " + step.id + "：" + step.name;
+        stepInputEl.textContent = step.input;
+        artifactEl.innerHTML = revised[currentIndex] ? step.revisedDraft : step.draft;
+        revisionBadgeEl.textContent = revised[currentIndex] ? "教师微调稿 v2" : "AI 初始草案 v1";
+        boundaryEl.textContent = step.boundary;
+        teacherNoteEl.value = notes[currentIndex];
+        speakerCueEl.textContent = step.cue;
+        audiencePromptEl.textContent = step.audience;
+
+        stepListEl.innerHTML = "";
+        STEPS.forEach(function (item, index) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "step-btn" + (index === currentIndex ? " active" : "") + (approved[index] ? " approved" : "");
+          btn.disabled = index > maxUnlocked;
+          const icon = approved[index] ? "✓ 已审" : (index === maxUnlocked ? "● 待审" : "🔒 锁定");
+          btn.innerHTML = '<span><span class="step-num">' + String(item.id).padStart(2, "0") + '</span>' + item.name + '</span><span class="step-icon">' + icon + '</span>';
+          btn.addEventListener("click", function () {
+            if (index <= highestUnlockedIndex()) {
+              notes[currentIndex] = teacherNoteEl.value;
+              currentIndex = index;
+              render();
+            }
+          });
+          stepListEl.appendChild(btn);
+        });
+      }
+
+      teacherNoteEl.addEventListener("input", function () {
+        notes[currentIndex] = teacherNoteEl.value;
+      });
+
+      btnRevise.addEventListener("click", function () {
+        notes[currentIndex] = teacherNoteEl.value;
+        revised[currentIndex] = true;
+        // Revising re-locks current and downstream steps so teacher must re-approve
+        for (let i = currentIndex; i < STEPS.length; i += 1) {
+          approved[i] = false;
+        }
+        const customNote = notes[currentIndex].trim();
+        addLog("步骤 " + currentIndex + " 退回微调（生成 v2" + (customNote ? "，含教师备注" : "") + "），闸门重新挂起。", "warn");
+        render();
+      });
+
+      btnApprove.addEventListener("click", function () {
+        notes[currentIndex] = teacherNoteEl.value;
+        approved[currentIndex] = true;
+        addLog("步骤 " + currentIndex + "（" + STEPS[currentIndex].name + "）已由教师确认锁定，放行后续闸门。", "ok");
+        render();
+      });
+
+      btnNext.addEventListener("click", function () {
+        if (!approved[currentIndex] || currentIndex >= STEPS.length - 1) return;
+        notes[currentIndex] = teacherNoteEl.value;
+        currentIndex += 1;
+        render();
+      });
+
+      function jumpWithPrerequisiteApproval(targetStep) {
+        for (let i = 0; i < STEPS.length; i += 1) {
+          approved[i] = i < targetStep;
+          revised[i] = false;
+        }
+        currentIndex = targetStep;
+        addLog("演练快捷跳转：模拟步骤 0–" + (targetStep - 1) + " 已由教师确认，停留在步骤 " + targetStep + " 待审态。", "warn");
+        render();
+      }
+
+      document.getElementById("btn-jump-step4").addEventListener("click", function () {
+        jumpWithPrerequisiteApproval(4);
+      });
+
+      document.getElementById("btn-jump-step6").addEventListener("click", function () {
+        jumpWithPrerequisiteApproval(6);
+      });
+
+      document.getElementById("btn-reset-all").addEventListener("click", function () {
+        for (let i = 0; i < STEPS.length; i += 1) {
+          approved[i] = false;
+          revised[i] = false;
+          notes[i] = "";
+        }
+        currentIndex = 0;
+        addLog("状态机已重置至步骤 0，所有闸门重新锁定。", "warn");
+        render();
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

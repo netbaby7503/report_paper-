@@ -1,0 +1,41 @@
+# PASS — Report Paper Studio v0.4.0 Full-Run E2E Verification Report (`ego-lite` + `cua-driver`)
+
+**Verdict**: `PASS` — All 6 end-to-end verification journeys for Report Paper Studio **v0.4.0** passed 100% against the live persistent local studio server (`http://127.0.0.1:8765`, PID `97528`) with **zero desktop interference**, **zero regressions** (`72/72` unit tests OK), **A-grade quality (`91.8/100`, 4/4 hard blockers PASS)**, **10/13 verified source provenance (0 errors)**, **3/3 interactive zero-CDN offline fallback decks verified live**, and **full 6-stage editorial review gate persistence + clean teardown**.
+
+---
+
+## 1. Test Metadata & Execution Environment
+
+| Field | Value |
+|---|---|
+| **Date** | 2026-12-22 |
+| **Repository** | `/Users/zhoujun/development/report_paper-` |
+| **Baseline `main` SHA** | `aff77b0` (`aff77b0174d6e49b2cd8741fadd0d99f2c9359bc`) |
+| **App Version** | `0.4.0` (`GET http://127.0.0.1:8765/api/health` → `HTTP 200 OK`, `"version": "0.4.0"`) |
+| **Persistent Server PID** | `97528` (`/tmp/report-paper-studio.pid`, kept running uninterrupted) |
+| **Unit Test Suite** | `PYTHONPATH=src python3 -B -m unittest discover -s tests -v` → **72/72 OK** (`19.658s`) |
+| **`ego-lite` (`ego-browser`) Version** | `ego-browser 0.6.5.39` (`chromium 158.0.8127.89`, `node v26.13.0`) |
+| **`cua-driver` Version** | `cua-driver 0.69.0` (read-only background observation; shared daemon untouched) |
+| **Viewport & Isolation** | Isolated background `ego-lite` TaskSpace `"rp-v04-e2e"` (`1440×900`, `deviceScaleFactor: 2`, `is_on_screen: false`) |
+| **Zero-Interference Compliance** | 100% compliant — zero foreground focus steals, zero cursor hijacks, read-only `cua-driver` (`start_session` → `list_windows` → `get_window_state` → `end_session`; never `cua-driver stop`) |
+
+---
+
+## 2. Per-Journey E2E Verification Matrix (Journeys 1–6)
+
+| Journey | Scope / Scenario | Verdict | Verified Evidence & Programmatic Assertions | Screenshot (Path & Byte Size) |
+|---|---|---|---|---|
+| **1** | **Overview: Dynamic Milestones + A-Grade Quality + PM Executive Report (`What/Gut/So What/Now What`)** | **PASS** | `issue-row-1` shows **`已完成`** (`#1 我的写作产品经理`); `issue-row-7` reflects real code-baseline WARN (`主仓基线 PASS (aff77b0174d6)；外部关联仓 1/3 干净，2 脏工作区`); `issue-row-9` shows **`10/13`** (`已核验 10/13，待复核 3 条，错误 0 条`); `issue-row-11` shows **`3/3`** (`离线备用演示页 3/3 已就绪`). `quality-score-card` renders **`等级 A · 91.8 / 100`** (`23.85/25`, `20/20`, `14/20`, `19/20`, `15/15`) and **`硬红线 4/4 全部通过`**. `pm-executive-report` renders all 4 sections (**`What`**, **`Gut`**, **`So What`**, **`Now What`**); clicking `btn-refresh-pm-report` cleanly refreshed live telemetry (`1,255` chars) with toast `已刷新写作产品经理四段式汇报。`. | [01-overview-pm-and-milestones.png](file:///Users/zhoujun/development/report_paper-/docs/eval/screenshots-v04/01-overview-pm-and-milestones.png) (`737,303 B`) |
+| **2** | **Studio: "先内后外" Corpus Search + 6-Stage Editorial Review Gates + Disk Persistence + Clean Delete** | **PASS** | In `nav-studio`, searched `"李鸿章"` via `corpus-search-input` + `btn-corpus-search` → `corpus-search-results` rendered **6 ranked internal hits** (`策略: internal_first`, top hit `corpus-hit-0`: `来源溯源清单 (sources.yaml)`, `score 41`). Generated temporary project `"v0.4 E2E：六阶段审校放行实测"` via `btn-generate-blueprint`. In `stage-review-panel`, filled `input-stage-review-comment` (`"意图边界清晰，准予放行"`), clicked `btn-approve-stage-intent` → `stage-gate-intent` updated to **`已放行`**, then clicked `btn-revise-stage-corpus` → `stage-gate-corpus` updated to **`退回修改`** and `editorial-status-badge` updated to **`待修订 (1/6)`**. After full `page.reload()` and reopening the project, both review gate states persisted from disk. Deleted temporary project via 2-step inline delete (`btn-delete-project` → `btn-confirm-delete-project`); confirmed `projects/` contains ONLY the curated seeded sample (`ai-20261222-065908-17e42168`). | [02-studio-corpus-and-gates.png](file:///Users/zhoujun/development/report_paper-/docs/eval/screenshots-v04/02-studio-corpus-and-gates.png) (`1,484,267 B`) |
+| **3** | **Sources: `10/13` Verified Provenance Table (0 Errors, 0 Privacy Leaks)** | **PASS** | In `nav-sources`, confirmed summary counters **`13` total / `10` 已核验 (77%) / `3` 待核验 / `0` errors** (`badge-sources: 10/13`). Verified real provenance locators rendered cleanly in `sources-table`: `founders.archives.gov`, `loc.gov`, `《李鸿章传》` (`饮冰室合集·专集之三`), `Plug-ins` (`v0.3.28` `0723982`), `lesson-plan-web` (`09c6c40`), plus 4 private SHA-256 notes with zero personal content leaks. | [03-sources-10-of-13.png](file:///Users/zhoujun/development/report_paper-/docs/eval/screenshots-v04/03-sources-10-of-13.png) (`1,107,303 B`) |
+| **4** | **Rehearsal Links + Interactive Testing of ALL 3 Zero-CDN Offline Fallback Decks** | **PASS** | **4.0 Rehearsal View**: `btn-open-fallback-hub` (`离线应急总控台`) and `btn-open-fallback-0..2` (`打开离线备用演示页 ↗`) rendered cleanly across all 3 rehearsal cards (`lsflow.net`, `WPS 网页课件加载项`, `豆包放映窗口`) with **zero pill clipping** (`clippedCount: 0`).<br>**4.1 `/fallback/lsflow-fallback.html`**: Verified `btn-next-step` disabled (`true`) at `步骤 0 / 10` (`待教师确认（下一步已锁定）`) → clicked `btn-approve-step` → `gate-status` unlocked (`教师已确认锁定（闸门放行）`, `nextDisabled: false`) → clicked `btn-next-step` → advanced cleanly to **`步骤 1 / 10`** (`00 项目初始化 ✓ 已审`, `01 课标研读 ● 待审`, audit log stamped).<br>**4.2 `/fallback/wps-addon-fallback.html`**: Clicked `btn-advance-beat` 3× through `幻灯片 1/2 · 节拍 1/3` → `2/3` → `3/3` → **`幻灯片 2/2 · 已交接（总结页）`**; clicked `btn-static-fallback` → switched instantaneously to **`静态备用页` / `全要素静态总览` / `静态兜底已启用`** (`[应急兜底] 已一键切入静态备用首帧`).<br>**4.3 `/fallback/doubao-window-fallback.html`**: Verified live state transitions on `window-state-badge`: initial/enter `放映定位中（窗口已吸附占位框）` → `btn-simulate-heartbeat-loss` **`心跳过期降级（安全隐藏 · 已切换静态讲评）`** → `btn-exit-show` **`已退出放映（浮窗自动隐藏）`**. | [04-rehearsal-with-fallback-links.png](file:///Users/zhoujun/development/report_paper-/docs/eval/screenshots-v04/04-rehearsal-with-fallback-links.png) (`635,073 B`)<br>[05-fallback-lsflow-gate.png](file:///Users/zhoujun/development/report_paper-/docs/eval/screenshots-v04/05-fallback-lsflow-gate.png) (`230,147 B`)<br>[06-fallback-wps-handoff.png](file:///Users/zhoujun/development/report_paper-/docs/eval/screenshots-v04/06-fallback-wps-handoff.png) (`150,464 B`)<br>[07-fallback-doubao-states.png](file:///Users/zhoujun/development/report_paper-/docs/eval/screenshots-v04/07-fallback-doubao-states.png) (`327,051 B`) |
+| **5** | **`cua-driver` Read-Only Background Window Observation** | **PASS** | `cua-driver start_session '{"session":"rp-v04-e2e-cua"}'` (`effective_scope: "window"`, `desktop_unlocked: false`) → `list_windows '{}'` located live background `ego lite` window (`pid: 1698`, `window_id: 6981`, `title: "rp-v04-e2e"`, `is_on_screen: false`, bounds `960×1050` at `(0, 30)`) alongside `"Report Paper Studio"` (`window_id: 6425`). Read-only `get_window_state` (`include_screenshot: false`) verified exact window identity (`window_title: "rp-v04-e2e"`, `ui_tree_revision: 1797929301413289`) while cleanly refusing background AX/pointer/keyboard injection (`degraded_reason: "ax_window_unresolved"`) with **zero foreground escalation**. Closed cleanly via `cua-driver end_session` (`active: false`). | — |
+| **6** | **Visual Screenshot Audit & Live User Tab Handoff** | **PASS** | Visually audited all 7 high-DPI screenshots (`01`–`07`) directly via `read_file`. Confirmed crisp typography, zero clipping, genuine rendered live telemetry, and clean fallback UIs. Closed test TaskSpace `"rp-v04-e2e"` (`keep: []`) and reloaded 周老师's kept `ego-lite` space `"Report Paper Studio"` (`p2`) at `http://127.0.0.1:8765/` (`v0.4.0 · Local`, `91.8 / 100`). | All 7 PNGs visually verified |
+
+---
+
+## 3. Cleanliness & Post-E2E Checks
+
+- **Temporary Artifacts Removed**: Zero temporary projects left in `projects/` — only curated seeded sample `ai-20261222-065908-17e42168` (`ai-20261222-065908-17e42168.json` + directory).
+- **Persistent Server Preserved**: `http://127.0.0.1:8765/api/health` remains live (`HTTP 200 OK`, `version: "0.4.0"`, PID `97528`).
+- **Live Browser Ready for 周老师**: `ego-lite` TaskSpace `"Report Paper Studio"` (`p2`) is refreshed to `v0.4.0` and kept open for immediate use.

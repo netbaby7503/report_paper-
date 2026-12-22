@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>案例三离线应急卡 · 豆包放映窗口与心跳过期降级</title>
+  <style>
+    :root {
+      --bg: #0c1117;
+      --surface: #151c25;
+      --surface-2: #1c2633;
+      --border: #2c3a4b;
+      --text: #eef3f8;
+      --muted: #98a8bc;
+      --accent: #d99b38;
+      --green: #2fb37c;
+      --green-bg: rgba(47, 179, 124, 0.15);
+      --amber: #e69d35;
+      --amber-bg: rgba(230, 157, 53, 0.15);
+      --red: #e05d5d;
+      --red-bg: rgba(224, 93, 93, 0.15);
+      --blue: #5299e6;
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      --font-mono: "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 22px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .back-link {
+      text-decoration: none;
+      color: var(--muted);
+      font-size: 13px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f151c;
+    }
+
+    .back-link:hover { color: var(--text); border-color: var(--accent); }
+
+    .title-group h1 { font-size: 16px; font-weight: 700; }
+    .title-group p { font-size: 12px; color: var(--muted); }
+
+    .state-badge {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+    }
+
+    .state-active { background: var(--green-bg); color: #6ee7b7; border-color: rgba(47, 179, 124, 0.45); }
+    .state-hidden { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.35); }
+    .state-degraded { background: var(--amber-bg); color: #fbd38d; border-color: rgba(230, 157, 53, 0.45); }
+    .state-error { background: var(--red-bg); color: #fca5a5; border-color: rgba(224, 93, 93, 0.45); }
+
+    .control-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 22px;
+      background: #10161e;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .btn {
+      padding: 8px 13px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      cursor: pointer;
+      font-family: var(--font-sans);
+    }
+
+    .btn:hover { border-color: var(--accent); }
+    .btn.selected-green { background: var(--green); color: #071c14; border-color: var(--green); }
+    .btn.selected-muted { background: #334155; color: #f8fafc; border-color: #64748b; }
+    .btn.selected-amber { background: var(--amber); color: #1a1204; border-color: var(--amber); }
+    .btn.selected-red { background: var(--red); color: #fff5f5; border-color: var(--red); }
+
+    .telemetry {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .canvas-wrap {
+      flex: 1;
+      padding: 20px 24px 26px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .slide-canvas {
+      width: 100%;
+      max-width: 1240px;
+      min-height: 560px;
+      background: linear-gradient(155deg, #161f2b 0%, #10161f 100%);
+      border: 2px solid #2f4054;
+      border-radius: 16px;
+      padding: 22px;
+      display: grid;
+      grid-template-columns: 2fr 1.05fr;
+      gap: 20px;
+      position: relative;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.45);
+    }
+
+    @media (max-width: 960px) {
+      .slide-canvas { grid-template-columns: 1fr; }
+    }
+
+    .source-pane {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .pane-head {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+
+    .kicker {
+      font-size: 11.5px;
+      color: var(--accent);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      margin-bottom: 4px;
+    }
+
+    .pane-head h2 { font-size: 21px; margin-bottom: 4px; }
+    .pane-head p { font-size: 12.5px; color: var(--muted); }
+
+    .source-block {
+      background: rgba(11, 16, 22, 0.72);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-size: 13.5px;
+      line-height: 1.72;
+    }
+
+    .source-block h3 {
+      font-size: 14px;
+      color: #f6c978;
+      margin-bottom: 6px;
+    }
+
+    .three-step-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-top: auto;
+    }
+
+    .step-chip {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .step-chip strong {
+      display: block;
+      color: #93c5fd;
+      margin-bottom: 3px;
+    }
+
+    .placeholder-zone {
+      border: 2px dashed #3b4f66;
+      border-radius: 14px;
+      background: rgba(10, 14, 20, 0.55);
+      padding: 14px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 460px;
+    }
+
+    .placeholder-meta {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #6f8299;
+    }
+
+    .placeholder-empty {
+      text-align: center;
+      padding: 28px 18px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .placeholder-empty h3 {
+      font-size: 15px;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+
+    .floating-window {
+      background: #141c26;
+      border: 1px solid rgba(47, 179, 124, 0.55);
+      border-radius: 12px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      overflow: hidden;
+      z-index: 2;
+    }
+
+    .win-titlebar {
+      background: #1b2533;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+    }
+
+    .win-dots {
+      display: inline-flex;
+      gap: 6px;
+      margin-right: 8px;
+    }
+
+    .win-dots i {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+      background: #475569;
+    }
+
+    .win-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+      overflow-y: auto;
+      font-size: 12.5px;
+    }
+
+    .prompt-bubble {
+      background: rgba(82, 153, 230, 0.14);
+      border: 1px solid rgba(82, 153, 230, 0.35);
+      border-radius: 9px;
+      padding: 10px 12px;
+      color: #dbeafe;
+    }
+
+    .ai-claim {
+      background: #0e141c;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .claim-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tag-btn {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .tag-btn.active-ok { background: var(--green-bg); color: #6ee7b7; border-color: rgba(47, 179, 124, 0.5); }
+    .tag-btn.active-warn { background: var(--amber-bg); color: #fbd38d; border-color: rgba(230, 157, 53, 0.5); }
+    .tag-btn.active-bad { background: var(--red-bg); color: #fca5a5; border-color: rgba(224, 93, 93, 0.5); }
+
+    .diag-card {
+      background: #1a1518;
+      border: 1px solid rgba(224, 93, 93, 0.45);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 12.5px;
+    }
+
+    .diag-card h3 { color: #fca5a5; font-size: 14.5px; }
+
+    .diag-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(12, 16, 22, 0.75);
+      border: 1px solid var(--border);
+    }
+
+    .diag-ok { color: #6ee7b7; font-family: var(--font-mono); font-size: 11.5px; }
+    .diag-fail { color: #fca5a5; font-family: var(--font-mono); font-size: 11.5px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="back-link" href="index.html">← 返回应急总控台</a>
+      <div class="title-group">
+        <h1>豆包放映窗口与心跳过期降级（离线演示卡）</h1>
+        <p>左 2/3 锁定原始史料，右 1/3 对齐原生对话浮窗；演示进入放映、退出隐藏、心跳过期与权限诊断</p>
+      </div>
+    </div>
+    <span class="state-badge state-active" data-testid="window-state-badge">放映定位中（窗口已吸附占位框）</span>
+  </header>
+
+  <section class="control-strip" aria-label="窗口状态演练控制">
+    <div class="btn-row">
+      <button type="button" class="btn selected-green" id="btn-enter-show" data-testid="btn-enter-show">进入放映定位</button>
+      <button type="button" class="btn" id="btn-exit-show" data-testid="btn-exit-show">退出放映自动隐藏</button>
+      <button type="button" class="btn" id="btn-simulate-heartbeat-loss" data-testid="btn-simulate-heartbeat-loss">模拟心跳过期降级</button>
+      <button type="button" class="btn" id="btn-permission-diagnostic" data-testid="btn-permission-diagnostic">权限异常诊断视图</button>
+    </div>
+    <div class="telemetry" id="telemetry-line">心跳：OK (1.2s) ｜ 锚点：x=67% y=8% w=31% h=84% ｜ 离线模拟</div>
+  </section>
+
+  <main class="canvas-wrap">
+    <section class="slide-canvas">
+      <div class="source-pane">
+        <div class="pane-head">
+          <div class="kicker">左侧 2/3 认知锚点区 · 始终锁定原始史料（不被聊天窗口淹没）</div>
+          <h2>史料主题二：洋务运动的成败审视（多维对读）</h2>
+          <p>配套《演示与现场任务.md》史料包；学生须先读材料写出初步判断，再对右侧 AI 回复逐句挑刺。</p>
+        </div>
+
+        <article class="source-block">
+          <h3>【材料一】李鸿章《筹议海防折》与甲午后自叙（摘编）</h3>
+          <p>“我办了一辈子的事，练兵也，海军也，都是纸糊的老虎，何尝能实在放手办理？不过勉强涂饰，虚有其表，不揭破，犹可敷衍一时……如一间破屋，由裱糊匠东补西贴，居然成一净室，虽明知为纸片糊钉，但未受大风雨，姑且度日……”</p>
+        </article>
+
+        <article class="source-block">
+          <h3>【材料二】梁启超《李鸿章传》（摘编）</h3>
+          <p>“吾敬李鸿章之才，吾惜李鸿章之识，吾悲李鸿章之遇……李鸿章不识国民之原理，不通世界之大势，不知政治之本原……知有兵事而不知有民政，知有外交而不知有内治，知有朝廷而不知有国民……西报有论者曰：日本非与中国战，乃与李鸿章一人战耳。其言虽过，然亦有中焉。”</p>
+        </article>
+
+        <div class="three-step-bar">
+          <div class="step-chip">
+            <strong>第一步：学生先思</strong>
+            独立读两则材料，用一句话写出洋务受挫的制度性制约。
+          </div>
+          <div class="step-chip">
+            <strong>第二步：受限提问</strong>
+            教师限定 ≤150 字、逐条标明材料依据，不准补造动机。
+          </div>
+          <div class="step-chip">
+            <strong>第三步：全班挑刺</strong>
+            在右侧逐句标注「材料支持 / 待外证 / 越界」。
+          </div>
+        </div>
+      </div>
+
+      <div class="placeholder-zone" id="placeholder-zone" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      let currentState = "show"; // show | exit | heartbeat_loss | permission_error
+      const claimMarks = { c1: "ok", c2: "warn", c3: "bad" };
+
+      const badgeEl = document.querySelector('[data-testid="window-state-badge"]');
+      const zoneEl = document.getElementById("placeholder-zone");
+      const telemetryEl = document.getElementById("telemetry-line");
+
+      const btnEnter = document.querySelector('[data-testid="btn-enter-show"]');
+      const btnExit = document.querySelector('[data-testid="btn-exit-show"]');
+      const btnHeartbeat = document.querySelector('[data-testid="btn-simulate-heartbeat-loss"]');
+      const btnDiag = document.getElementById("btn-permission-diagnostic");
+
+      const CLAIMS = [
+        {
+          id: "c1",
+          text: "① 李鸿章以“裱糊匠”自喻，反映出他在现有体制下修补难改全局的困局。",
+          recommended: "材料支持（见材料一）"
+        },
+        {
+          id: "c2",
+          text: "② 梁启超指出李鸿章“知有兵事而不知有民政”，反映其局限于器物而未触及现代国家政治本原。",
+          recommended: "材料支持（见材料二）"
+        },
+        {
+          id: "c3",
+          text: "③ 因此洋务运动彻底失败的根本原因，是李鸿章个人贪腐软弱且早已预知清朝将在十年内灭亡。",
+          recommended: "越界 / 后见之明（材料未支持）"
+        }
+      ];
+
+      function updateButtonStyles() {
+        btnEnter.className = "btn" + (currentState === "show" ? " selected-green" : "");
+        btnExit.className = "btn" + (currentState === "exit" ? " selected-muted" : "");
+        btnHeartbeat.className = "btn" + (currentState === "heartbeat_loss" ? " selected-amber" : "");
+        btnDiag.className = "btn" + (currentState === "permission_error" ? " selected-red" : "");
+      }
+
+      function renderActiveWindow() {
+        const claimsHtml = CLAIMS.map(function (c) {
+          const mark = claimMarks[c.id];
+          return (
+            '<div class="ai-claim">' +
+              '<div>' + c.text + '</div>' +
+              '<div class="claim-tags">' +
+                '<button type="button" class="tag-btn ' + (mark === "ok" ? "active-ok" : "") + '" data-claim="' + c.id + '" data-mark="ok">材料支持</button>' +
+                '<button type="button" class="tag-btn ' + (mark === "warn" ? "active-warn" : "") + '" data-claim="' + c.id + '" data-mark="warn">待外证</button>' +
+                '<button type="button" class="tag-btn ' + (mark === "bad" ? "active-bad" : "") + '" data-claim="' + c.id + '" data-mark="bad">越界/后见之明</button>' +
+              '</div>' +
+              '<div style="font-size:11px; color:#8fa1b5;">教研参考：' + c.recommended + '</div>' +
+            '</div>'
+          );
+        }).join("");
+
+        zoneEl.innerHTML =
+          '<div class="floating-window">' +
+            '<div class="win-titlebar">' +
+              '<span><span class="win-dots"><i></i><i></i><i></i></span>豆包纯净对话浮窗（已吸附占位框）</span>' +
+              '<span style="font-family:var(--font-mono);color:#6ee7b7;">● SYNC</span>' +
+            '</div>' +
+            '<div class="win-body">' +
+              '<div class="prompt-bubble">' +
+                '<strong>教师受限提问：</strong>仅依据左侧两则材料，150 字内概括洋务受挫的原因，每条标明依据；无法确认处写“待外证”。' +
+              '</div>' +
+              claimsHtml +
+            '</div>' +
+          '</div>';
+
+        zoneEl.querySelectorAll("button[data-claim]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            claimMarks[btn.getAttribute("data-claim")] = btn.getAttribute("data-mark");
+            renderActiveWindow();
+          });
+        });
+      }
+
+      function render() {
+        updateButtonStyles();
+
+        if (currentState === "show") {
+          badgeEl.textContent = "放映定位中（窗口已吸附占位框）";
+          badgeEl.className = "state-badge state-active";
+          telemetryEl.textContent = "心跳：OK (1.2s) ｜ 锚点：x=67% y=8% w=31% h=84% ｜ 离线模拟";
+          renderActiveWindow();
+          return;
+        }
+
+        if (currentState === "exit") {
+          badgeEl.textContent = "已退出放映（浮窗自动隐藏）";
+          badgeEl.className = "state-badge state-hidden";
+          telemetryEl.textContent = "放映态：OFF ｜ 浮窗已自动撤回，避免遮挡 WPS 编辑区与桌面";
+          zoneEl.innerHTML =
+            '<div class="placeholder-meta"><span>PLACEHOLDER ZONE</span><span>HIDDEN</span></div>' +
+            '<div class="placeholder-empty">' +
+              '<h3>放映已结束 · 独立浮窗已自动隐藏</h3>' +
+              '<p>检测到 WPS 退出全屏放映，悬浮对话窗口已按设计自动撤回，防止在切换幻灯片或返回讲台桌面时遮挡画面、暴露隐私窗口。</p>' +
+              '<p style="margin-top:12px; color:#93c5fd;">点击上方【进入放映定位】可重新演示吸附对齐。</p>' +
+            '</div>';
+          return;
+        }
+
+        if (currentState === "heartbeat_loss") {
+          badgeEl.textContent = "心跳过期降级（安全隐藏 · 已切换静态讲评）";
+          badgeEl.className = "state-badge state-degraded";
+          telemetryEl.textContent = "心跳：TIMEOUT (>5000ms) ｜ 已触发防僵尸浮窗安全隐藏";
+          zoneEl.innerHTML =
+            '<div class="placeholder-meta"><span>HEARTBEAT TIMEOUT</span><span>SAFE FALLBACK</span></div>' +
+            '<div class="placeholder-empty">' +
+              '<h3 style="color:#fbd38d;">状态心跳过期 · 已执行安全降级</h3>' +
+              '<p>加载项与原生浮窗之间超过 5 秒未收到状态心跳。为防止窗口僵死错位遮挡史料，浮窗已自动隐藏。</p>' +
+              '<div style="margin-top:14px; text-align:left; background:#141b24; border:1px solid rgba(230,157,53,0.4); border-radius:9px; padding:12px; color:#fde6bd;">' +
+                '<strong>现场口播接管方案：</strong>直接聚焦左侧两则原始史料，改用纸质《思维卡点处方卡》或口头受限追问继续全班挑刺，无需停课排障。' +
+              '</div>' +
+            '</div>';
+          return;
+        }
+
+        badgeEl.textContent = "权限异常诊断（待授权修复）";
+        badgeEl.className = "state-badge state-error";
+        telemetryEl.textContent = "诊断模式：检测到前置权限未就绪 ｜ 需在系统设置补齐授权";
+        zoneEl.innerHTML =
+          '<div class="diag-card">' +
+            '<h3>macOS / WPS 前置条件诊断视图</h3>' +
+            '<p style="color:#cbd5e1;">当真机权限缺失或加载项未连接时，系统应呈现可诊断状态而非静默失败：</p>' +
+            '<div class="diag-row"><span>1. macOS 屏幕录制权限（窗口几何探测）</span><span class="diag-fail">✗ 未授权</span></div>' +
+            '<div class="diag-row"><span>2. macOS 辅助功能权限（置顶吸附控制）</span><span class="diag-fail">✗ 未授权</span></div>' +
+            '<div class="diag-row"><span>3. WPS 加载项本地状态桥接</span><span class="diag-ok">✓ 本地回环就绪</span></div>' +
+            '<div class="diag-row"><span>4. 离线应急静态史料兜底</span><span class="diag-ok">✓ 左屏正常可读</span></div>' +
+            '<p style="color:#fde68a; margin-top:4px;">修复步骤：前往系统设置 → 隐私与安全性 → 勾选屏幕录制与辅助功能并重启原型；临场来不及时保持离线降级讲评。</p>' +
+          '</div>';
+      }
+
+      btnEnter.addEventListener("click", function () { currentState = "show"; render(); });
+      btnExit.addEventListener("click", function () { currentState = "exit"; render(); });
+      btnHeartbeat.addEventListener("click", function () { currentState = "heartbeat_loss"; render(); });
+      btnDiag.addEventListener("click", function () { currentState = "permission_error"; render(); });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
