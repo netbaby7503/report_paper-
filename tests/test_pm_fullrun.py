@@ -321,11 +321,11 @@ class TestPMFullRunAPI(_HTTPTestMixin, unittest.TestCase):
         self.stop_server()
         self.tmpdir.cleanup()
 
-    def test_version_is_040(self) -> None:
-        self.assertEqual(__version__, "0.4.0")
+    def test_version_matches_package_version(self) -> None:
+        self.assertRegex(__version__, r"^\d+\.\d+\.\d+$")
         st, _, health = self.request_json("GET", "/api/health")
         self.assertEqual(st, 200)
-        self.assertEqual(health["version"], "0.4.0")
+        self.assertEqual(health["version"], __version__)
 
     def test_6_stage_editorial_review_state_machine_and_legacy_hydration(self) -> None:
         # 1. Legacy project loads with default stage_reviews safely hydrated
@@ -545,7 +545,7 @@ class TestPMFullRunAPI(_HTTPTestMixin, unittest.TestCase):
     def test_pm_report_endpoint_and_cli(self) -> None:
         st, _, pm = self.request_json("GET", "/api/pm/report")
         self.assertEqual(st, 200)
-        self.assertEqual(pm["version"], "0.4.0")
+        self.assertEqual(pm["version"], __version__)
         self.assertEqual(pm["framework"], "What / Gut / So What / Now What")
         for key in ("what", "gut", "so_what", "now_what", "metrics"):
             self.assertIn(key, pm)
@@ -608,7 +608,7 @@ class TestDynamicMilestonesAndDoctorV04(unittest.TestCase):
 
             # Doctor Check 8 -> PASS
             doc = run_doctor(root, port=8791)
-            self.assertEqual(doc["version"], "0.4.0")
+            self.assertEqual(doc["version"], __version__)
             self.assertEqual(doc["summary"]["total"], 8)
             fb_check = next(c for c in doc["checks"] if c["id"] == "offline_fallback_bundle")
             self.assertEqual(fb_check["status"], "PASS")
@@ -643,7 +643,7 @@ class TestDynamicMilestonesAndDoctorV04(unittest.TestCase):
 
         # Zero external CDN links in index.html
         self.assertNotRegex(index_html, r"""(?:src|href)=["']https?://""")
-        self.assertIn("v0.4.0", index_html)
+        self.assertIn(f"v{__version__}", index_html)
 
         # Zero native alert/confirm/prompt dialogs in app.js
         self.assertIsNone(re.search(r"\b(?:window\.)?(?:alert|confirm|prompt)\s*\(", app_js))

@@ -2850,3 +2850,155 @@ a:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* =========================================================================
+   v0.4.1 Additions: Issue #7 Code-Level Audit Baseline Card
+   ========================================================================= */
+
+.code-baseline-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.baseline-header-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.baseline-criteria-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.baseline-criterion-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-card-tint);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.baseline-criterion-pill.is-pass {
+  border-color: var(--emerald-border);
+  background: var(--emerald-soft);
+  color: var(--emerald);
+}
+
+.baseline-criterion-pill.is-pending {
+  border-color: var(--amber-border);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.baseline-criterion-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: currentColor;
+}
+
+.baseline-repos-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.baseline-repo-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-card-tint);
+}
+
+.baseline-repo-row.is-primary {
+  border-left: 3px solid var(--accent);
+  background: var(--bg-card);
+}
+
+.baseline-repo-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.baseline-repo-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.baseline-repo-name {
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--ink-primary);
+  text-decoration: none;
+}
+
+a.baseline-repo-name:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.baseline-repo-product {
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.baseline-repo-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.baseline-sha-chip {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-paper-subtle);
+  border: 1px solid var(--border-hairline);
+  color: var(--ink-primary);
+}
+
+.baseline-workstation-note {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card-tint);
+  border: 1px dashed var(--border-strong);
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+@media (max-width: 980px) {
+  .baseline-criteria-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .baseline-repos-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .baseline-criteria-list {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,10 +1,10 @@
-# 讲座报告书写助手 · Report Paper Studio (`v0.4.0`)
+# 讲座报告书写助手 · Report Paper Studio (`v0.4.1`)
 
 面向历史教研、学术讲座与赛课实战的**多角色写作产品经理编排引擎、溯源品控与离线演讲工作台**。
 
 - **零第三方运行时依赖**：纯 Python 3.10+ 标准库后端（CLI + REST API）+ 原生 HTML/CSS/JS 前端工作室。
 - **确定性品控优先**：150 分钟分段预算可重复核算、`sources.yaml` 证明边界校验（**10/13 官方与本库权威来源已核验**）、**100 分 5 维度确定性质量评分 + 4 项不可抵消硬红线（Hard Blockers）**。
-- **全流程跑通闭环（v0.4.0 Full-Run）**：在 v0.3 项目 CRUD、实时讲速估算、无损来源叠层与 Marp 导出之上，新增 **6 阶段审校放行闸门**、**「先内后外」内部语料检索**、**写作产品经理四段式汇报（`What / Gut / So What / Now What`）**、**多仓库代码基线实时审计**、**3 套零 CDN 可交互离线备用演示包**（`/fallback/*`），以及 **8 项开箱自检（`report_paper doctor`）** 与 **72/72 自动化回归测试**。
+- **全流程跑通与代码级审计基线收官（v0.4.1）**：在 v0.4.0 全流程（6 阶段审校放行闸门、「先内后外」内部语料检索、写作产品经理四段式汇报、3 套零 CDN 离线备用演示包 `/fallback/*` 与 8 项 `doctor` 自检）之上，补齐 **Issue #7 机器可验证多仓基线清单**（[audit-baseline-manifest.json](docs/architecture/audit-baseline-manifest.json)）、**AST 级真实源码 MIT 公理设计审计**（[mit-code-audit-report.md](docs/architecture/mit-code-audit-report.md)）、`tools/audit_code_baseline.py`（**4/4 Issue #7 验收标准 READY**）及 **84/84 自动化回归测试**。
 
 ---
 
@@ -42,16 +42,16 @@ report_paper-/
 ├── outputs/ai-history-lecture/     # 首个 150 分钟完整讲座交付集、离线导出样本与离线备用包
 │   └── offline-fallback/           # 3 套零 CDN 可交互离线演示页 + 演练总览页（/fallback/index.html）
 ├── projects/                       # 持久化项目小样（JSON + blueprint.md）、演练日志与来源核验叠层
-├── tests/                          # 72 项单元、并发压测、离线包、基线与实时 HTTP API 集成测试
+├── tests/                          # 84 项单元、并发压测、离线包、代码基线、Issue #7 UI 契约与实时 HTTP API 集成测试
 ├── sources.yaml                    # 结构化来源与证明边界台账（13 条记录：10 条已核验，0 errors）
 └── docs/
-    ├── architecture/               # 路线图、标杆研究、进度审计与 Issue #7 多仓代码基线审计文档
-    └── eval/                       # 真实浏览器（ego-lite + cua-driver）端到端验收报告
+    ├── architecture/               # 路线图、标杆研究、进度审计、多仓基线清单（audit-baseline-manifest.json）与 MIT 代码审计报告
+    └── eval/                       # 真实浏览器（ego-lite + cua-driver）端到端验收报告（v0.3 / v0.4.0 / v0.4.1）
 ```
 
 ---
 
-## v0.4.0 全流程核心能力一览
+## v0.4.1 全流程核心能力一览
 
 1. **6 阶段审校放行闸门（Editorial Stage Review Gate）**：
    - 在「写作与小样工作室」与 `POST /api/projects/<id>/stage-review` 支持按 6 个角色阶段逐级记录审校裁定（`approved` / `needs_revision` / `pending`）、审校人与放行意见，持久化写入项目状态并驱动阶段放行进度。
@@ -59,8 +59,10 @@ report_paper-/
    - `GET /api/corpus/search?q=<关键词>` 优先检索本地知识库与成稿资产（`outputs/`、`roles/`、`sources.yaml`、`projects/`），返回带分类标签、匹配计数与上下文摘录的结构化证据，践行 `corpus-curator` 角色约束。
 3. **写作产品经理四段式高管汇报（`What / Gut / So What / Now What`）**：
    - 新增 `GET /api/pm/report` 与 CLI 命令 `PYTHONPATH=src python3 -m report_paper pm-report`（支持 `--json`），自动聚合质量评分（`A / 91.8`）、预算、10/13 来源溯源、多仓代码基线与 3/3 离线演示包就绪度，生成面向主理人的决策汇报。
-4. **多仓库代码基线审计（Issue #7）**：
-   - `python3 -B tools/audit_code_baseline.py` 与 `GET /api/audit/baseline` 实时核验主仓库 Git HEAD、工作树状态、MIT 公理映射与外部 3 个关联仓基线清单，消除「口头声明式基线」。
+4. **多仓库代码级审计基线与 MIT 公理源码审计（Issue #7 已完成 · 4/4 READY）**：
+   - [docs/architecture/audit-baseline-manifest.json](docs/architecture/audit-baseline-manifest.json) 锁定主仓库 `report_paper-` 及 3 个外部关联仓（`lesson-plan-web` `09c6c40`、`Plug-ins` `v0.3.28` `0723982`、`doubao_plug-ins` `v2.0.20` `41bd9b0`）的不可变 GitHub 基线 SHA、Compare/PR 链接、CN-FR-DP 映射与可复现校验命令。
+   - [docs/architecture/mit-code-audit-report.md](docs/architecture/mit-code-audit-report.md) 落地基于真实源码与 AST 验证的 MIT 公理设计代码级审计，并明确隔离文档审计（`outputs/ai-history-lecture/MIT公理设计审计报告.md`）与代码合并放行边界。
+   - `python3 -B tools/audit_code_baseline.py --json` 与 `GET /api/audit/baseline` 实时校验 **4/4 Issue #7 验收标准（`issue_7_ready: true`）**，并在 Web Studio 总览展示可追踪的多仓代码基线验收卡片。
 5. **10/13 权威来源溯源核验（Issue #9）**：
    - `sources.yaml` 已将 **10/13** 条核心来源推进至已核验状态（官方一手网页 + 本库规范/实测产物），剩余 3 条外仓/私人笔记保留明确证明边界；配合无损核验叠层（`projects/source_verifications.json`）持续追踪而不改写原始台账。
 6. **3 套零 CDN 可交互离线备用演示包（Issue #11）**：
@@ -156,7 +158,7 @@ PYTHONPATH=src python3 -m report_paper export \
 ## 本地 REST API 与离线演示路由速览
 
 ### 核心查询、品控与 PM 汇报
-- `GET /api/health` — 服务状态、版本号（`0.4.0`）与当前 Git SHA
+- `GET /api/health` — 服务状态、版本号（`0.4.1`）与当前 Git SHA
 - `GET /api/overview` — 工作室汇总指标、Open Issues 进度（`#1` / `#7` / `#9` / `#11`）与 6 阶段流水线
 - `GET /api/pm/report` — 写作产品经理四段式汇报（`What / Gut / So What / Now What`）
 - `GET /api/corpus/search?q=<keyword>` — 「先内后外」内部语料优先检索（支持 `scope` / `limit` 参数）
@@ -165,7 +167,7 @@ PYTHONPATH=src python3 -m report_paper export \
 - `GET /api/audit/budget` — 分段时长预算核算
 - `GET /api/audit/sources` — `sources.yaml` 溯源台账（10/13 已核）、证明边界与合并后的无损核验叠层
 - `GET /api/audit/quality` — 100 分确定性质量评分（`A` / `91.8`）与 4 项不可抵消硬红线
-- `GET /api/audit/baseline` — 主仓库与外部 3 仓代码基线实时审计（Issue #7）
+- `GET /api/audit/baseline` — 主仓库与外部 3 仓不可变基线清单、Issue #7 4/4 验收标准实时审计
 - `POST /api/audit/run` — 实时全量品控审计（含 `quality_score` 汇总）
 - `GET /api/export/bundle` — 离线 Marp 演讲交付包（支持 `?manuscript=<id>&format=json|markdown`）
 
@@ -189,16 +191,16 @@ PYTHONPATH=src python3 -m report_paper export \
 ## 测试与核验命令
 
 ```bash
-# 1. 全量单元测试、并发突发压测、离线包、基线与实时 HTTP API 集成测试（72 项）
+# 1. 全量单元测试、并发突发压测、离线包、基线、Issue #7 UI 契约与实时 HTTP API 集成测试（84 项）
 PYTHONPATH=src python3 -B -m unittest discover -s tests -v
 
 # 2. 开箱 8 项自检诊断
 PYTHONPATH=src python3 -m report_paper doctor
 
-# 3. 独立核验工具（预算 / 来源 / 多仓基线 / 离线备用演示包）
+# 3. 独立核验工具（预算 / 来源 / 多仓基线 4/4 READY / 离线备用演示包）
 python3 -B tools/audit_lecture_budget.py
 python3 -B tools/check_sources.py
-python3 -B tools/audit_code_baseline.py
+python3 -B tools/audit_code_baseline.py --json
 python3 -B tools/verify_rehearsal_bundle.py
 
 # 4. 写作产品经理四段式汇报
@@ -214,14 +216,14 @@ bash -n scripts/start_studio.sh
 ## 路线图、审计与实测报告
 
 - **v0.3/v0.4 Issue 路线图与可用性映射**：[docs/architecture/v03-issue-roadmap.md](docs/architecture/v03-issue-roadmap.md)
-- **端到端实测验收报告（`ego-lite` + `cua-driver`）**：[docs/eval/cua-test-report-v03.md](docs/eval/cua-test-report-v03.md)
-- **代码级审计基线与 MIT 公理设计映射（Issue #7）**：[docs/architecture/code-audit-baseline.md](docs/architecture/code-audit-baseline.md)
+- **端到端实测验收报告（`ego-lite` + `cua-driver`）**：[docs/eval/cua-test-report-v04.md](docs/eval/cua-test-report-v04.md)（v0.4.0 & v0.4.1）、[docs/eval/cua-test-report-v03.md](docs/eval/cua-test-report-v03.md)
+- **代码级审计基线清单、说明与 MIT 源码审计（Issue #7）**：[docs/architecture/audit-baseline-manifest.json](docs/architecture/audit-baseline-manifest.json)、[docs/architecture/mit-code-audit-report.md](docs/architecture/mit-code-audit-report.md)、[docs/architecture/code-audit-baseline.md](docs/architecture/code-audit-baseline.md)
 - **多 Worktree 进度审计与标杆研究**：[docs/architecture/progress-audit.md](docs/architecture/progress-audit.md)、[docs/architecture/github-benchmark.md](docs/architecture/github-benchmark.md)
 
 | Issue | 优先级 / 状态 | 当前进展与说明 |
 |---|---|---|
-| **#1** `我的写作产品经理` | 总体愿景 / **已完成（done）** | 已交付 `v0.4.0` 全流程跑通工作台：5 角色 + 6 阶段审校放行闸门、「先内后外」内部语料检索、四段式 `pm-report`、项目 CRUD + 实时讲速、质量评分与硬红线、Marp 导出及 8 项 `doctor` 自检。 |
-| **#7** `[P0] 补齐代码级审计的目标仓库、PR 与基线` | **P0** / **自动化基线审计已落地** | `tools/audit_code_baseline.py` 与 `GET /api/audit/baseline` 实时核验主仓库与外部 3 仓基线，详见 [code-audit-baseline.md](docs/architecture/code-audit-baseline.md)。 |
+| **#1** `我的写作产品经理` | 总体愿景 / **已完成（done）** | 已交付 `v0.4.1` 全流程跑通工作台：5 角色 + 6 阶段审校放行闸门、「先内后外」内部语料检索、四段式 `pm-report`、项目 CRUD + 实时讲速、质量评分与硬红线、Marp 导出及 8 项 `doctor` 自检。 |
+| **#7** `[P0] 补齐代码级审计的目标仓库、PR 与基线` | **P0** / **已完成（done · 4/4 READY）** | 落地 [audit-baseline-manifest.json](docs/architecture/audit-baseline-manifest.json)（锁定 4 仓不可变 SHA/Compare/PR）、[mit-code-audit-report.md](docs/architecture/mit-code-audit-report.md)（AST 级源码审计）、文档审计隔离横幅，以及 `tools/audit_code_baseline.py`（4/4 验收标准 READY）与 Web Studio 基线验收卡片。 |
 | **#9** `[P1] 建立可复核的来源清单并校验关键主张` | **P1** / **10/13 已核验（0 errors）** | `sources.yaml` 共 13 条来源记录结构校验 0 errors，其中 10 条权威/本库来源已完成核验，其余 3 条保持明确证明边界并支持无损核验叠层持续记录。 |
 | **#11** `[P1] 为三类现场演示补齐版本化演练与降级证据` | **P1** / **3/3 离线备用包就绪** | 三类演示已全部交付零 CDN 可交互离线备用页（`/fallback/index.html` 等 4 页），通过 `tools/verify_rehearsal_bundle.py` 与 `doctor` 校验，并接入服务端持久化真机演练日志流。 |
 | **#12–#15** `v0.3 可用性四切片` | **P0/P1** / **代码与回归就绪** | UI 修复与质量/Marp 可视化（#12）、项目 CRUD + 实时讲速（#13）、演练日志 + 来源叠层（#14）、`doctor` + `start_studio.sh`（#15）及 E2E 并发与变体徽标修复均已合入 `v0.4.0`。 |

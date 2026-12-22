@@ -62,6 +62,99 @@ def _create_synthetic_primary_repo(repo_dir: Path, origin_url: str = "https://gi
     _git(repo_dir, "commit", "-m", "init synthetic primary fixture")
 
 
+def _build_complete_manifest_payload() -> dict[str, object]:
+    return {
+        "schema_version": 1,
+        "issue_ref": "#7",
+        "doc_audit_is_not_merge_approval": True,
+        "primary_repository": {
+            "alias": "report_paper-",
+            "remote_url": "https://github.com/example/report_paper-",
+            "base_commit": "e29caa4000000000000000000000000000000000",
+            "head_commit": "7d95c49d6cdb42d0b6d34f37fdcf8add769ec8a0",
+            "compare_url": "https://github.com/example/report_paper-/compare/e29caa4...7d95c49",
+            "reproducible_commands": [
+                "python3 -B tools/audit_code_baseline.py --json",
+                "python3 -B -m unittest tests/test_code_baseline.py -v",
+            ],
+            "cn_fr_dp_doc": "docs/architecture/code-audit-baseline.md",
+            "code_audit_report": "docs/architecture/mit-code-audit-report.md",
+        },
+        "external_components": [
+            {
+                "alias": "lesson-plan-web",
+                "remote_url": "https://github.com/example/lesson-plan-web",
+                "pinned_ref": "main",
+                "pinned_commit": "f00a3d7c80f845ce61a14fea3be6cbfb526c72e7",
+                "compare_or_pr_urls": [
+                    "https://github.com/example/lesson-plan-web/compare/8130931...f00a3d7",
+                ],
+                "reproducible_commands": ["npm test", "npm run build"],
+            },
+            {
+                "alias": "Plug-ins",
+                "remote_url": "https://github.com/example/Plug-ins",
+                "pinned_ref": "v0.3.28",
+                "pinned_commit": "0723982ba5d9266be4d794935c6c709e84e88875",
+                "compare_or_pr_urls": [
+                    "https://github.com/example/Plug-ins/compare/b3a266e...v0.3.28",
+                ],
+                "reproducible_commands": ["npm test", "npm run check"],
+            },
+            {
+                "alias": "doubao_plug-ins",
+                "remote_url": "https://github.com/example/doubao_plug-ins",
+                "pinned_ref": "v2.0.20",
+                "pinned_commit": "41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc",
+                "compare_or_pr_urls": [
+                    "https://github.com/example/doubao_plug-ins/compare/adea21e...v2.0.20",
+                ],
+                "reproducible_commands": ["npm --prefix prototype/m1-mac-native test"],
+            },
+        ],
+        "verified_results": {
+            "primary_unittest": "PASS",
+            "baseline_verifier": "PASS",
+        },
+        "acceptance_criteria": {
+            "diff_locatable": True,
+            "cn_fr_explicit": True,
+            "checks_reproducible": True,
+            "doc_audit_isolated": True,
+        },
+    }
+
+
+def _populate_complete_issue_7_artifacts(
+    repo_dir: Path,
+    manifest_override: dict[str, object] | None = None,
+    include_guardrail_banner: bool = True,
+) -> None:
+    (repo_dir / baseline.CODE_BASELINE_DOC_REL_PATH).write_text(
+        "# Code Audit Baseline\n\n## CN -> FR -> DP\n- CN-1 -> FR-1 -> DP-1\n",
+        encoding="utf-8",
+    )
+    mit_report = repo_dir / baseline.MIT_CODE_AUDIT_REPORT_REL_PATH
+    mit_report.parent.mkdir(parents=True, exist_ok=True)
+    mit_report.write_text(
+        "# MIT Code Audit Report\n\n## CN / FR / DP Matrix\n- CN-1 -> FR-1 -> DP-1\n",
+        encoding="utf-8",
+    )
+    banner = (
+        f"> [!IMPORTANT]\n> 本文件仅审计讲座文档链，{baseline.NON_MERGE_APPROVAL_PHRASE}。\n\n"
+        if include_guardrail_banner
+        else ""
+    )
+    (repo_dir / baseline.LECTURE_DOC_AUDIT_REL_PATH).write_text(
+        f"# MIT 公理设计审计报告\n\n{banner}## 1. 范围与结论\n",
+        encoding="utf-8",
+    )
+    manifest_payload = manifest_override if manifest_override is not None else _build_complete_manifest_payload()
+    manifest_path = repo_dir / baseline.MANIFEST_REL_PATH
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(json.dumps(manifest_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 class SanitizeRemoteUrlTests(unittest.TestCase):
     def test_strips_credentials_and_preserves_safe_urls(self) -> None:
         self.assertEqual(
@@ -97,6 +190,11 @@ class SyntheticFixtureBaselineTests(unittest.TestCase):
             report = baseline.audit_baseline(primary)
 
         self.assertEqual(report["primary_baseline_status"], "PASS")
+        self.assertFalse(report["manifest_present"])
+        self.assertEqual(report["manifest_path"], "docs/architecture/audit-baseline-manifest.json")
+        self.assertFalse(report["issue_7_ready"])
+        self.assertEqual(report["issue_7_criteria_total"], 4)
+        self.assertEqual(report["issue_7_criteria_passed"], 0)
         self.assertEqual(report["external_repos_total"], 3)
         self.assertEqual(report["external_repos_present_count"], 0)
         self.assertEqual(report["external_repos_clean_count"], 0)
@@ -188,6 +286,101 @@ class SyntheticFixtureBaselineTests(unittest.TestCase):
         self.assertEqual(report["primary_baseline_status"], "FAIL")
         self.assertEqual(report["primary_repository"]["git"]["working_tree"], "not_a_git_repo")
         self.assertFalse(report["primary_repository"]["git"]["is_git_repo"])
+        self.assertFalse(report["issue_7_ready"])
+
+    def test_issue_7_criteria_ready_with_complete_manifest_and_guardrail(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            primary = Path(tmp) / "report_paper-"
+            _create_synthetic_primary_repo(primary)
+            _populate_complete_issue_7_artifacts(primary)
+
+            report = baseline.audit_baseline(primary)
+            human_text = baseline.format_human_report(report)
+
+        self.assertEqual(report["primary_baseline_status"], "PASS")
+        self.assertTrue(report["manifest_present"])
+        self.assertEqual(report["manifest_path"], "docs/architecture/audit-baseline-manifest.json")
+        self.assertEqual(
+            report["issue_7_criteria"],
+            {
+                "diff_locatable": True,
+                "cn_fr_explicit": True,
+                "checks_reproducible": True,
+                "doc_audit_isolated": True,
+            },
+        )
+        self.assertEqual(report["issue_7_criteria_passed"], 4)
+        self.assertEqual(report["issue_7_criteria_total"], 4)
+        self.assertTrue(report["issue_7_ready"])
+
+        summary = report["pinned_manifest_summary"]
+        self.assertEqual(
+            summary["compare_url"],
+            "https://github.com/example/report_paper-/compare/e29caa4...7d95c49",
+        )
+        self.assertEqual(summary["head_commit"], "7d95c49d6cdb42d0b6d34f37fdcf8add769ec8a0")
+        self.assertEqual(len(summary["external_components"]), 3)
+        self.assertEqual(summary["external_components"][1]["pinned_ref"], "v0.3.28")
+
+        self.assertIn("Issue #7 Acceptance     : 4/4 (READY)", human_text)
+        self.assertIn("Pinned Immutable GitHub Baselines", human_text)
+        self.assertIn("Local Workstation Checkout Notes", human_text)
+
+    def test_issue_7_criteria_fails_when_doc_guardrail_missing(self) -> None:
+        # Case 1: Banner missing from lecture doc audit report.
+        with tempfile.TemporaryDirectory() as tmp:
+            primary = Path(tmp) / "report_paper-"
+            _create_synthetic_primary_repo(primary)
+            _populate_complete_issue_7_artifacts(primary, include_guardrail_banner=False)
+
+            report_no_banner = baseline.audit_baseline(primary)
+
+        self.assertEqual(report_no_banner["primary_baseline_status"], "PASS")
+        self.assertFalse(report_no_banner["issue_7_criteria"]["doc_audit_isolated"])
+        self.assertEqual(report_no_banner["issue_7_criteria_passed"], 3)
+        self.assertFalse(report_no_banner["issue_7_ready"])
+
+        # Case 2: Banner present, but manifest doc_audit_is_not_merge_approval flag is False.
+        with tempfile.TemporaryDirectory() as tmp:
+            primary = Path(tmp) / "report_paper-"
+            _create_synthetic_primary_repo(primary)
+            manifest_bad_flag = _build_complete_manifest_payload()
+            manifest_bad_flag["doc_audit_is_not_merge_approval"] = False
+            _populate_complete_issue_7_artifacts(
+                primary,
+                manifest_override=manifest_bad_flag,
+                include_guardrail_banner=True,
+            )
+
+            report_bad_flag = baseline.audit_baseline(primary)
+
+        self.assertEqual(report_bad_flag["primary_baseline_status"], "PASS")
+        self.assertFalse(report_bad_flag["issue_7_criteria"]["doc_audit_isolated"])
+        self.assertEqual(report_bad_flag["issue_7_criteria_passed"], 3)
+        self.assertFalse(report_bad_flag["issue_7_ready"])
+
+    def test_issue_7_criteria_fails_when_external_compare_url_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            primary = Path(tmp) / "report_paper-"
+            _create_synthetic_primary_repo(primary)
+            manifest_missing_compare = _build_complete_manifest_payload()
+            ext_list = manifest_missing_compare["external_components"]
+            assert isinstance(ext_list, list)
+            ext_list[0]["compare_or_pr_urls"] = []  # type: ignore[index]
+            _populate_complete_issue_7_artifacts(
+                primary,
+                manifest_override=manifest_missing_compare,
+            )
+
+            report = baseline.audit_baseline(primary)
+
+        self.assertEqual(report["primary_baseline_status"], "PASS")
+        self.assertFalse(report["issue_7_criteria"]["diff_locatable"])
+        self.assertTrue(report["issue_7_criteria"]["cn_fr_explicit"])
+        self.assertTrue(report["issue_7_criteria"]["checks_reproducible"])
+        self.assertTrue(report["issue_7_criteria"]["doc_audit_isolated"])
+        self.assertEqual(report["issue_7_criteria_passed"], 3)
+        self.assertFalse(report["issue_7_ready"])
 
 
 class RealRepositoryBaselineTests(unittest.TestCase):
@@ -229,6 +422,13 @@ class RealRepositoryBaselineTests(unittest.TestCase):
             "external_repos_clean_count",
             "external_repos_total",
             "overall_audit_scope",
+            "manifest_present",
+            "manifest_path",
+            "pinned_manifest_summary",
+            "issue_7_criteria",
+            "issue_7_criteria_passed",
+            "issue_7_criteria_total",
+            "issue_7_ready",
             "audit_boundary_notice",
             "primary_repository",
             "external_repositories",
@@ -237,6 +437,7 @@ class RealRepositoryBaselineTests(unittest.TestCase):
             self.assertIn(key, payload)
         self.assertEqual(payload["primary_baseline_status"], "PASS")
         self.assertEqual(payload["external_repos_total"], 3)
+        self.assertEqual(payload["issue_7_criteria_total"], 4)
         self.assertIsInstance(payload["recommendations"], list)
 
     def test_cli_human_summary_exits_zero(self) -> None:
@@ -246,6 +447,9 @@ class RealRepositoryBaselineTests(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         text = stdout.getvalue()
         self.assertIn("Primary Baseline Status : PASS", text)
+        self.assertIn("Issue #7 Acceptance     :", text)
+        self.assertIn("Pinned Immutable GitHub Baselines", text)
+        self.assertIn("Local Workstation Checkout Notes", text)
         self.assertIn("report_paper-", text)
 
 

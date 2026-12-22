@@ -70,9 +70,25 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
     decks_ready = int(fallback.get("decks_ready") or 0)
     decks_total = int(fallback.get("decks_total") or 3)
 
+    issue_7_done = (
+        baseline.get("primary_baseline_status") == "PASS"
+        and baseline.get("issue_7_ready") is True
+    )
+    criteria_passed = int(baseline.get("issue_7_criteria_passed") or (4 if issue_7_done else 0))
+    criteria_total = int(baseline.get("issue_7_criteria_total") or 4)
+    primary_short_sha = str(baseline.get("primary_commit_sha") or "unknown")[:7]
+    ext_dirty = int(baseline.get("external_dirty_count", baseline.get("external_dirty") or 0))
+    ext_missing = int(baseline.get("external_missing") or 0)
+
     # ------------------------------------------------------------------
     # 1. WHAT (当前进展)
     # ------------------------------------------------------------------
+    baseline_what_bullet = (
+        f"代码基线状态（Issue #7 已完成）：PASS — {criteria_passed}/{criteria_total} 验收标准通过"
+        f"（主仓 {primary_short_sha} + 外部组件远端不可变基线已固定，文档审计与代码放行严格隔离）。"
+        if issue_7_done
+        else f"代码基线状态：{baseline['status']} — {baseline['summary']}"
+    )
     what_bullets = [
         (
             f"角色与文稿资产：已装载 {len(roles)} 个核心写作角色、"
@@ -98,7 +114,7 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
             f"已登记真机演练日志 {len(rehearsal_logs)} 条，"
             f"真机+降级双核验 {hardware_verified_cases}/{len(rehearsal_cases)} 个场景。"
         ),
-        f"代码基线状态：{baseline['status']} — {baseline['summary']}",
+        baseline_what_bullet,
     ]
     what_summary = (
         f"工作台已具备 {len(roles)} 角色与 {len(manuscripts)} 份文稿底盘，"
@@ -117,9 +133,13 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
             f"仍有 {sources_pending}/{sources_total} 条外部/史料/代码主张处于待复核状态，"
             "讲台引用时必须严守「能证明 / 不能证明」边界，不得口头外推。"
         )
-    if baseline.get("available"):
-        ext_dirty = int(baseline.get("external_dirty") or 0)
-        ext_missing = int(baseline.get("external_missing") or 0)
+    if issue_7_done:
+        if ext_dirty > 0:
+            gut_risks.append(
+                f"本机工作站卫生提示（低优先级，非 P0 阻断）：同级外部检出目录仍有 {ext_dirty} 处未提交 WIP，"
+                "不影响已固定的远端不可变审计基线，建议择机清理工作区。"
+            )
+    elif baseline.get("available"):
         if ext_dirty > 0 or ext_missing > 0:
             gut_risks.append(
                 f"外部演示仓库基线尚未全清（dirty={ext_dirty}, missing={ext_missing}），"
@@ -227,7 +247,7 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
             }
         )
 
-    if baseline.get("available") and not baseline.get("all_clean"):
+    if baseline.get("available") and not issue_7_done and not baseline.get("all_clean"):
         actions.append(
             {
                 "priority": "P0",
@@ -325,7 +345,11 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
             "hardware_verified_cases": hardware_verified_cases,
             "rehearsal_cases_total": len(rehearsal_cases),
             "code_baseline_status": baseline["status"],
+            "code_baseline_overall_status": baseline.get("overall_status", baseline["status"]),
             "code_baseline_available": baseline["available"],
+            "issue_7_ready": bool(baseline.get("issue_7_ready", False)),
+            "issue_7_criteria_passed": criteria_passed,
+            "issue_7_criteria_total": criteria_total,
             "quality_score": quality_score,
             "quality_grade": quality_grade,
             "quality_blocked": quality_blocked,

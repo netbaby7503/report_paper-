@@ -130,6 +130,7 @@
     selectedPipelineStep: 0,
     health: null,
     overview: null,
+    codeBaseline: null,
     pmReport: null,
     isRefreshingPmReport: false,
     quality: null,
@@ -1115,6 +1116,7 @@
       apiGet("/api/audit/quality"),
       apiGet("/api/rehearsal/logs"),
       apiGet("/api/pm/report"),
+      apiGet("/api/audit/baseline"),
     ]);
 
     if (results[0].status === "fulfilled") state.overview = results[0].value;
@@ -1166,6 +1168,9 @@
     }
     if (results[9].status === "fulfilled") {
       state.pmReport = results[9].value;
+    }
+    if (results[10].status === "fulfilled") {
+      state.codeBaseline = results[10].value;
     }
 
     updateSidebarBadges();
@@ -1272,16 +1277,20 @@
       state.lastAudit = auditResult;
 
       // Refresh dependent live data in parallel
-      const [ovRes, budRes, srcRes, qualRes] = await Promise.allSettled([
+      const [ovRes, budRes, srcRes, qualRes, baseRes, pmRes] = await Promise.allSettled([
         apiGet("/api/overview"),
         apiGet("/api/audit/budget"),
         apiGet("/api/audit/sources"),
         apiGet("/api/audit/quality"),
+        apiGet("/api/audit/baseline"),
+        apiGet("/api/pm/report"),
       ]);
       if (ovRes.status === "fulfilled") state.overview = ovRes.value;
       if (budRes.status === "fulfilled") state.budget = normalizeBudget(budRes.value);
       if (srcRes.status === "fulfilled") state.sourcesData = normalizeSources(srcRes.value);
       if (qualRes.status === "fulfilled") state.quality = qualRes.value;
+      if (baseRes.status === "fulfilled") state.codeBaseline = baseRes.value;
+      if (pmRes.status === "fulfilled") state.pmReport = pmRes.value;
 
       updateSidebarBadges();
       updateAuditPillFromState();
@@ -1650,12 +1659,14 @@
     state.isRefreshingPmReport = true;
     renderOverviewView();
     try {
-      const [pmRes, ovRes] = await Promise.allSettled([
+      const [pmRes, ovRes, baseRes] = await Promise.allSettled([
         apiGet("/api/pm/report"),
         apiGet("/api/overview"),
+        apiGet("/api/audit/baseline"),
       ]);
       if (pmRes.status === "fulfilled") state.pmReport = pmRes.value;
       if (ovRes.status === "fulfilled") state.overview = ovRes.value;
+      if (baseRes.status === "fulfilled") state.codeBaseline = baseRes.value;
       showToast("已刷新写作产品经理四段式汇报。", "success");
     } catch (err) {
       showToast(`刷新 PM 汇报失败：${err.message}`, "warn");
@@ -1663,6 +1674,329 @@
       state.isRefreshingPmReport = false;
       renderOverviewView();
     }
+  }
+
+  function normalizeIssue7Criteria(baseline) {
+    const canonical = [
+      { key: "source_diff_locatable", label: "源码差异可定位", matchers: ["diff", "locat", "source", "sha", "commit", "源码", "定位"] },
+      { key: "cn_fr_boundary_clear", label: "CN/FR 边界明确", matchers: ["cn", "fr", "dp", "axiomatic", "boundar", "边界"] },
+      { key: "verify_commands_reproducible", label: "验证命令可复核", matchers: ["command", "verif", "reproduc", "cmd", "test", "验证", "复核"] },
+      { key: "doc_audit_isolated_from_release", label: "文档审计与代码放行隔离", matchers: ["isolat", "separat", "merge", "release", "gate", "隔离", "放行"] },
+    ];
+    const isReady = baseline?.primary_baseline_status === "PASS" && baseline?.issue_7_ready === true;
+    const raw = baseline?.issue_7_criteria;
+
+    const evalFlag = (val) => {
+      if (typeof val === "boolean") return val;
+      if (val && typeof val === "object") {
+        if (typeof val.passed === "boolean") return val.passed;
+        if (typeof val.ok === "boolean") return val.ok;
+        const st = String(val.status || "").toLowerCase();
+        if (["pass", "passed", "ok", "done", "verified", "true"].includes(st)) return true;
+        if (["fail", "failed", "pending", "false", "warn"].includes(st)) return false;
+      }
+      return isReady;
+    };
+
+    if (Array.isArray(raw) && raw.length) {
+      return canonical.map((item, idx) => {
+        const matched =
+          raw.find((entry) => {
+            const hay = `${entry?.id || ""} ${entry?.key || ""} ${entry?.label || ""} ${entry?.title || ""}`.toLowerCase();
+            return item.matchers.some((m) => hay.includes(m));
+          }) || raw[idx];
+        return {
+          key: item.key,
+          label: item.label,
+          passed: matched !== undefined ? evalFlag(matched) : isReady,
+        };
+      });
+    }
+
+    if (raw && typeof raw === "object" && Object.keys(raw).length) {
+      const entries = Object.entries(raw);
+      return canonical.map((item, idx) => {
+        const found = entries.find(([k, v]) => {
+          const hay = `${k} ${typeof v === "object" && v ? `${v.label || ""} ${v.title || ""}` : ""}`.toLowerCase();
+          return item.matchers.some((m) => hay.includes(m));
+        });
+        const fallbackEntry = entries[idx];
+        const targetVal = found ? found[1] : fallbackEntry ? fallbackEntry[1] : undefined;
+        return {
+          key: item.key,
+          label: item.label,
+          passed: targetVal !== undefined ? evalFlag(targetVal) : isReady,
+        };
+      });
+    }
+
+    return canonical.map((item) => ({
+      key: item.key,
+      label: item.label,
+      passed: isReady,
+    }));
+  }
+
+  function extractBaselineRepos(baseline) {
+    if (!baseline) return [];
+    const repos = [];
+    const seen = new Set();
+    const details = baseline.details && typeof baseline.details === "object" ? baseline.details : {};
+    const extDetailMap = new Map();
+    const extDetails =
+      details.external_repositories || details.external_repos || details.externals || [];
+    if (Array.isArray(extDetails)) {
+      extDetails.forEach((ext) => {
+        const key = String(ext?.alias || ext?.name || "").trim().toLowerCase();
+        if (key) extDetailMap.set(key, ext);
+      });
+    }
+
+    const pushRepo = (entry, isPrimary = false) => {
+      if (!entry || typeof entry !== "object") return;
+      const alias = String(
+        entry.alias || entry.name || entry.repo || entry.id || (isPrimary ? "report_paper-" : "")
+      ).trim();
+      if (!alias || seen.has(alias.toLowerCase())) return;
+      seen.add(alias.toLowerCase());
+
+      const extDetail = !isPrimary ? extDetailMap.get(alias.toLowerCase()) || {} : {};
+      const git =
+        (entry.git && typeof entry.git === "object" ? entry.git : null) ||
+        (extDetail.git && typeof extDetail.git === "object" ? extDetail.git : {});
+
+      const rawSha = String(
+        entry.pinned_sha ||
+          entry.pinned_commit ||
+          entry.head_commit ||
+          entry.commit_sha ||
+          entry.head_sha ||
+          entry.short_sha ||
+          entry.sha ||
+          git.head_sha ||
+          git.short_sha ||
+          (isPrimary ? baseline.primary_commit_sha : "") ||
+          ""
+      ).trim();
+      const shortSha = rawSha ? rawSha.slice(0, 7) : "未锁定";
+      const refLabel = String(
+        entry.pinned_ref ||
+          entry.pinned_tag ||
+          entry.tag ||
+          entry.ref ||
+          entry.branch ||
+          (Array.isArray(git.tags_at_head) && git.tags_at_head[0]) ||
+          git.branch ||
+          (isPrimary ? "main" : "pinned")
+      ).trim();
+      const urlRaw = String(
+        entry.remote_url ||
+          entry.origin_url ||
+          entry.repo_url ||
+          entry.html_url ||
+          entry.url ||
+          git.origin_url ||
+          ""
+      ).trim();
+      const product = String(
+        entry.product ||
+          extDetail.product ||
+          entry.description ||
+          entry.scope ||
+          (isPrimary ? "主审计对象 · Report Paper Studio" : "讲稿外部组件仓库")
+      ).trim();
+      const localStatus = String(
+        entry.local_status ||
+          entry.working_tree ||
+          extDetail.status ||
+          git.working_tree ||
+          entry.status ||
+          ""
+      ).trim();
+
+      repos.push({
+        alias,
+        slug: alias.toLowerCase().replace(/[^a-z0-9_-]+/g, "-"),
+        isPrimary,
+        product,
+        refLabel,
+        shortSha,
+        url: urlRaw,
+        localStatus,
+      });
+    };
+
+    const pinned = baseline.pinned_manifest_summary;
+    if (Array.isArray(pinned)) {
+      pinned.forEach((item, idx) => {
+        const isPrimary =
+          idx === 0 &&
+          (String(item?.role || item?.kind || "").toLowerCase() === "primary" ||
+            String(item?.alias || item?.name || "").includes("report_paper"));
+        pushRepo(item, isPrimary);
+      });
+    } else if (pinned && typeof pinned === "object") {
+      if (pinned.primary && typeof pinned.primary === "object") {
+        pushRepo(pinned.primary, true);
+      } else if (pinned.primary_repository && typeof pinned.primary_repository === "object") {
+        pushRepo(pinned.primary_repository, true);
+      }
+      const listCandidates =
+        pinned.external_components ||
+        pinned.repositories ||
+        pinned.repos ||
+        pinned.targets ||
+        pinned.external_repositories ||
+        pinned.external_repos ||
+        pinned.externals ||
+        [];
+      if (Array.isArray(listCandidates)) {
+        listCandidates.forEach((item) => {
+          const isPrimary =
+            String(item?.role || item?.kind || "").toLowerCase() === "primary" ||
+            String(item?.alias || item?.name || "").toLowerCase() === "report_paper-";
+          pushRepo(item, isPrimary);
+        });
+      }
+    }
+
+    if (repos.length === 0 || !repos.some((r) => r.isPrimary)) {
+      const primaryDetail = details.primary_repository || details.primary || {};
+      pushRepo(
+        {
+          alias: primaryDetail.alias || "report_paper-",
+          product: "主审计对象 · Report Paper Studio",
+          ...primaryDetail,
+          commit_sha:
+            primaryDetail.git?.head_sha ||
+            primaryDetail.commit ||
+            baseline.primary_commit_sha ||
+            "",
+        },
+        true
+      );
+    }
+
+    if (Array.isArray(extDetails)) {
+      extDetails.forEach((ext) => pushRepo(ext, false));
+    }
+
+    // Ensure primary is always first
+    repos.sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
+    return repos;
+  }
+
+  function renderCodeBaselineCard() {
+    const baseline = state.codeBaseline;
+    if (!baseline) {
+      return `
+        <div class="card code-baseline-card" data-testid="code-baseline-card">
+          <div class="section-header">
+            <div>
+              <div class="section-kicker">CODE AUDIT BASELINE · ISSUE #7</div>
+              <h2 class="section-title">代码级审计基线</h2>
+              <p class="section-desc">正在加载 /api/audit/baseline 多仓库不可变基线校验结果…</p>
+            </div>
+            <span class="badge badge-slate" data-testid="code-baseline-status-badge">载入中…</span>
+          </div>
+        </div>
+      `;
+    }
+
+    const isReady =
+      baseline.primary_baseline_status === "PASS" && baseline.issue_7_ready === true;
+    const criteria = normalizeIssue7Criteria(baseline);
+    const passedCount = Number.isFinite(Number(baseline.issue_7_criteria_passed))
+      ? Number(baseline.issue_7_criteria_passed)
+      : criteria.filter((c) => c.passed).length;
+    const totalCount = Number.isFinite(Number(baseline.issue_7_criteria_total)) && Number(baseline.issue_7_criteria_total) > 0
+      ? Number(baseline.issue_7_criteria_total)
+      : criteria.length;
+    const repos = extractBaselineRepos(baseline);
+    const extDirty = Number(baseline.external_dirty_count ?? baseline.external_dirty ?? 0);
+
+    const badgeText = isReady
+      ? `基线已锁定 · ${passedCount}/${totalCount} 通过`
+      : `待补齐 · ${passedCount}/${totalCount}`;
+
+    const criteriaHtml = criteria
+      .map(
+        (crit, idx) => `
+          <div class="baseline-criterion-pill ${crit.passed ? "is-pass" : "is-pending"}" data-testid="issue7-criterion-${idx + 1}">
+            <span class="baseline-criterion-dot" aria-hidden="true"></span>
+            <span>${escapeHtml(crit.label)}</span>
+          </div>
+        `
+      )
+      .join("");
+
+    const reposHtml = repos.length
+      ? repos
+          .map((repo) => {
+            const href = safeUrl(repo.url);
+            const hasLink = /^https?:/i.test(href);
+            const nameNode = hasLink
+              ? `<a class="baseline-repo-name" href="${href}" target="_blank" rel="noopener noreferrer">${escapeHtml(repo.alias)}</a>`
+              : `<span class="baseline-repo-name">${escapeHtml(repo.alias)}</span>`;
+            const roleBadge = repo.isPrimary
+              ? `<span class="badge badge-accent">主仓库</span>`
+              : `<span class="badge badge-slate">外部组件</span>`;
+            const localBadge =
+              repo.localStatus && !repo.isPrimary
+                ? repo.localStatus === "dirty"
+                  ? `<span class="badge badge-slate">本机 WIP</span>`
+                  : repo.localStatus === "clean"
+                  ? `<span class="badge badge-emerald">本机干净</span>`
+                  : ""
+                : "";
+            return `
+              <div class="baseline-repo-row ${repo.isPrimary ? "is-primary" : ""}" data-testid="baseline-repo-row-${escapeHtml(repo.slug)}">
+                <div class="baseline-repo-main">
+                  <div class="baseline-repo-title-row">
+                    ${nameNode}
+                    ${roleBadge}
+                  </div>
+                  <div class="baseline-repo-product">${escapeHtml(repo.product)}</div>
+                </div>
+                <div class="baseline-repo-badges">
+                  <span class="baseline-sha-chip">${escapeHtml(repo.refLabel)} · ${escapeHtml(repo.shortSha)}</span>
+                  ${localBadge}
+                </div>
+              </div>
+            `;
+          })
+          .join("")
+      : `<div class="baseline-workstation-note">尚未发现可展示的目标仓库清单，请确认 tools/audit_code_baseline.py 已就绪。</div>`;
+
+    const workstationNote =
+      isReady && extDirty > 0
+        ? `<div class="baseline-workstation-note">本机工作站提示：同级目录有 ${escapeHtml(extDirty)} 个外部检出含本地未提交 WIP；远端不可变审计基线已锁定，文档审计与外部代码合并放行严格隔离。</div>`
+        : "";
+
+    return `
+      <div class="card code-baseline-card" data-testid="code-baseline-card">
+        <div class="section-header" style="margin-bottom:0;">
+          <div>
+            <div class="section-kicker">CODE AUDIT BASELINE · ISSUE #7</div>
+            <h2 class="section-title">代码级审计基线</h2>
+            <p class="section-desc">${escapeHtml(baseline.summary || "主仓库与外部组件仓库远端不可变基线校验（文档审计与代码放行严格隔离）。")}</p>
+          </div>
+          <div class="baseline-header-badges">
+            <span class="badge ${isReady ? "badge-emerald" : "badge-amber"}" data-testid="code-baseline-status-badge">${escapeHtml(badgeText)}</span>
+          </div>
+        </div>
+
+        <div class="baseline-criteria-list" data-testid="issue7-criteria-list" role="list" aria-label="Issue #7 四项验收标准">
+          ${criteriaHtml}
+        </div>
+
+        <div class="baseline-repos-list" data-testid="baseline-repos-list" aria-label="已固定基线的目标仓库清单">
+          ${reposHtml}
+        </div>
+
+        ${workstationNote}
+      </div>
+    `;
   }
 
   function renderOverviewView() {
@@ -1727,6 +2061,9 @@
 
         <!-- Writing PM Executive Report (What / Gut / So What / Now What) -->
         ${renderPmExecutiveReportCard()}
+
+        <!-- Code-Level Audit Baseline Card (Issue #7) -->
+        ${renderCodeBaselineCard()}
 
         <!-- 6-Stage Writing PM Pipeline -->
         <div class="card" data-testid="pipeline-flow">

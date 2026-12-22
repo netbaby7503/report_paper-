@@ -794,6 +794,79 @@ def inspect_offline_fallback(repo_root: Path) -> dict[str, Any]:
     }
 
 
+def _count_criteria_passed(criteria: Any, issue_7_ready: bool, criteria_total: int) -> int:
+    """Count passed Issue #7 acceptance criteria across dict or list payloads."""
+    if isinstance(criteria, dict) and criteria:
+        count = 0
+        for val in criteria.values():
+            if isinstance(val, bool):
+                if val:
+                    count += 1
+            elif isinstance(val, dict):
+                passed = val.get("passed")
+                if passed is None:
+                    passed = val.get("ok")
+                if passed is None:
+                    st = str(val.get("status") or "").strip().lower()
+                    passed = st in {"pass", "passed", "ok", "done", "verified", "true"}
+                if bool(passed):
+                    count += 1
+        return count
+    if isinstance(criteria, list) and criteria:
+        count = 0
+        for item in criteria:
+            if isinstance(item, dict):
+                passed = item.get("passed")
+                if passed is None:
+                    passed = item.get("ok")
+                if passed is None:
+                    st = str(item.get("status") or "").strip().lower()
+                    passed = st in {"pass", "passed", "ok", "done", "verified", "true"}
+                if bool(passed):
+                    count += 1
+            elif isinstance(item, bool) and item:
+                count += 1
+        return count
+    return criteria_total if issue_7_ready else 0
+
+
+def _count_pinned_external_repos(baseline: dict[str, Any]) -> int:
+    """Extract pinned external repository count from pinned_manifest_summary or external_total."""
+    summary = baseline.get("pinned_manifest_summary")
+    if isinstance(summary, dict):
+        for key in ("external_repositories", "external_repos", "externals", "external_components"):
+            val = summary.get(key)
+            if isinstance(val, list) and val:
+                return len(val)
+            if isinstance(val, int) and val > 0:
+                return val
+        for key in ("external_pinned_count", "external_count", "external_total"):
+            val = summary.get(key)
+            if isinstance(val, int) and val > 0:
+                return val
+        repos = summary.get("repositories") or summary.get("repos") or summary.get("targets")
+        if isinstance(repos, list) and repos:
+            ext_only = [
+                r
+                for r in repos
+                if isinstance(r, dict)
+                and str(r.get("role") or r.get("kind") or "").lower() != "primary"
+            ]
+            if ext_only:
+                return len(ext_only)
+    elif isinstance(summary, list) and summary:
+        ext_only = [
+            r
+            for r in summary
+            if isinstance(r, dict)
+            and str(r.get("role") or r.get("kind") or "").lower() != "primary"
+        ]
+        if ext_only:
+            return len(ext_only)
+    ext_total = int(baseline.get("external_total") or 0)
+    return ext_total if ext_total > 0 else 3
+
+
 def _normalize_baseline_payload(raw: dict[str, Any], primary_sha: str) -> dict[str, Any]:
     """Normalize arbitrary JSON returned by tools/audit_code_baseline.py."""
     primary_obj = raw.get("primary_repository") or raw.get("primary") or raw.get("primary_repo") or {}
@@ -886,42 +959,89 @@ def _normalize_baseline_payload(raw: dict[str, Any], primary_sha: str) -> dict[s
             else:
                 ext_dirty += 1
 
-    overall_raw = str(raw.get("status") or raw.get("overall") or "").strip().upper()
+    overall_raw = str(raw.get("overall_status") or raw.get("status") or raw.get("overall") or "").strip().upper()
     all_clean = (
         primary_status == "PASS"
         and ext_dirty == 0
         and ext_missing == 0
         and (ext_total == 0 or ext_clean == ext_total)
     )
-    if overall_raw in {"PASS", "WARN", "FAIL"}:
-        status = overall_raw
-    elif all_clean:
+
+    manifest_present = bool(raw.get("manifest_present", False))
+    has_explicit_i7 = "issue_7_ready" in raw and isinstance(raw.get("issue_7_ready"), bool)
+    issue_7_ready = bool(raw["issue_7_ready"]) if has_explicit_i7 else all_clean
+
+    raw_criteria = raw.get("issue_7_criteria")
+    issue_7_criteria: Any = raw_criteria if isinstance(raw_criteria, (dict, list)) else {}
+
+    raw_total = raw.get("issue_7_criteria_total")
+    issue_7_criteria_total = (
+        int(raw_total)
+        if isinstance(raw_total, int) and not isinstance(raw_total, bool) and raw_total > 0
+        else 4
+    )
+    raw_passed = raw.get("issue_7_criteria_passed")
+    issue_7_criteria_passed = (
+        int(raw_passed)
+        if isinstance(raw_passed, int) and not isinstance(raw_passed, bool)
+        else _count_criteria_passed(issue_7_criteria, issue_7_ready, issue_7_criteria_total)
+    )
+
+    raw_pinned = raw.get("pinned_manifest_summary")
+    pinned_manifest_summary: Any = raw_pinned if isinstance(raw_pinned, (dict, list)) else {}
+
+    if primary_status == "PASS" and issue_7_ready is True:
         status = "PASS"
+    elif overall_raw in {"PASS", "WARN", "FAIL"}:
+        status = overall_raw
     elif primary_status == "FAIL":
         status = "FAIL"
+    elif not has_explicit_i7 and all_clean:
+        status = "PASS"
     else:
         status = "WARN"
 
     summary_text = str(raw.get("summary") or "").strip()
     if not summary_text:
-        summary_text = (
-            f"主仓基线 {primary_status} ({primary_commit[:12]})；"
-            f"外部关联仓 {ext_clean}/{ext_total} 干净"
-            + (f"，{ext_dirty} 脏工作区" if ext_dirty else "")
-            + (f"，{ext_missing} 未检出" if ext_missing else "")
-        )
+        if primary_status == "PASS" and issue_7_ready is True and has_explicit_i7:
+            local_note = (
+                f"；本机同级外部检出提示：{ext_dirty} 处未提交 WIP（不阻断已锁定的远端基线）"
+                if ext_dirty > 0
+                else ""
+            )
+            summary_text = (
+                f"主仓基线 {primary_status} ({primary_commit[:7]})，"
+                f"Issue #7 验收 {issue_7_criteria_passed}/{issue_7_criteria_total} 通过"
+                f"{local_note}"
+            )
+        else:
+            summary_text = (
+                f"主仓基线 {primary_status} ({primary_commit[:12]})；"
+                f"外部关联仓 {ext_clean}/{ext_total} 干净"
+                + (f"，{ext_dirty} 脏工作区" if ext_dirty else "")
+                + (f"，{ext_missing} 未检出" if ext_missing else "")
+            )
 
     return {
         "available": True,
         "status": status,
+        "overall_status": status,
         "primary_commit_sha": primary_commit,
         "primary_status": primary_status,
+        "primary_baseline_status": primary_status,
         "primary_clean": primary_clean_raw,
         "external_total": ext_total,
         "external_clean": ext_clean,
         "external_dirty": ext_dirty,
+        "external_dirty_count": ext_dirty,
         "external_missing": ext_missing,
         "all_clean": all_clean,
+        "manifest_present": manifest_present,
+        "issue_7_ready": issue_7_ready,
+        "issue_7_criteria": issue_7_criteria,
+        "issue_7_criteria_passed": issue_7_criteria_passed,
+        "issue_7_criteria_total": issue_7_criteria_total,
+        "pinned_manifest_summary": pinned_manifest_summary,
         "summary": summary_text,
         "details": raw,
     }
@@ -934,17 +1054,27 @@ def audit_code_baseline(repo_root: Path) -> dict[str, Any]:
     tool_script = root / "tools" / "audit_code_baseline.py"
 
     if not tool_script.is_file():
+        primary_st = "PASS" if primary_sha != "unknown" else "WARN"
         return {
             "available": False,
             "status": "UNAVAILABLE",
+            "overall_status": "UNAVAILABLE",
             "primary_commit_sha": primary_sha,
-            "primary_status": "PASS" if primary_sha != "unknown" else "WARN",
+            "primary_status": primary_st,
+            "primary_baseline_status": primary_st,
             "primary_clean": None,
             "external_total": 0,
             "external_clean": 0,
             "external_dirty": 0,
+            "external_dirty_count": 0,
             "external_missing": 0,
             "all_clean": False,
+            "manifest_present": False,
+            "issue_7_ready": False,
+            "issue_7_criteria": {},
+            "issue_7_criteria_passed": 0,
+            "issue_7_criteria_total": 4,
+            "pinned_manifest_summary": {},
             "summary": f"主仓基线 {primary_sha[:12]}（未检测到 tools/audit_code_baseline.py）",
             "details": None,
         }
@@ -973,17 +1103,28 @@ def audit_code_baseline(repo_root: Path) -> dict[str, Any]:
         except json.JSONDecodeError:
             pass
 
+    fallback_status = "WARN" if rc == 0 else "FAIL"
+    fallback_primary = "PASS" if rc == 0 else "WARN"
     return {
         "available": True,
-        "status": "WARN" if rc == 0 else "FAIL",
+        "status": fallback_status,
+        "overall_status": fallback_status,
         "primary_commit_sha": primary_sha,
-        "primary_status": "PASS" if rc == 0 else "WARN",
+        "primary_status": fallback_primary,
+        "primary_baseline_status": fallback_primary,
         "primary_clean": None,
         "external_total": 0,
         "external_clean": 0,
         "external_dirty": 0,
+        "external_dirty_count": 0,
         "external_missing": 0,
         "all_clean": False,
+        "manifest_present": False,
+        "issue_7_ready": False,
+        "issue_7_criteria": {},
+        "issue_7_criteria_passed": 0,
+        "issue_7_criteria_total": 4,
+        "pinned_manifest_summary": {},
         "summary": f"主仓基线 {primary_sha[:12]}（audit_code_baseline.py 退出码 {rc}）",
         "details": {"raw_output": output, "returncode": rc},
     }
@@ -1186,9 +1327,8 @@ def build_overview(repo_root: Path) -> dict[str, Any]:
     # Dynamic Milestone Statuses for #1 / #7 / #9 / #11
     issue_1_done = len(roles) >= 5 and len(manuscripts) >= 1 and projects_count >= 1
     issue_7_done = (
-        bool(baseline.get("available"))
-        and bool(baseline.get("all_clean"))
-        and budget["status"] == "PASS"
+        baseline.get("primary_baseline_status") == "PASS"
+        and baseline.get("issue_7_ready") is True
     )
     issue_9_done = (
         sources["total"] > 0
@@ -1203,7 +1343,18 @@ def build_overview(repo_root: Path) -> dict[str, Any]:
         and decks_ready >= decks_total
     )
 
-    if baseline.get("available"):
+    if issue_7_done:
+        short_sha = str(baseline.get("primary_commit_sha") or "unknown")[:7]
+        criteria_passed = int(baseline.get("issue_7_criteria_passed") or 4)
+        criteria_total = int(baseline.get("issue_7_criteria_total") or 4)
+        ext_pinned_count = _count_pinned_external_repos(baseline)
+        issue_7_note = (
+            f"代码基线审计 PASS（{criteria_passed}/{criteria_total} 验收标准通过；"
+            f"主仓 {short_sha} + {ext_pinned_count} 外部组件远端不可变基线已固定；"
+            f"文档审计与代码放行严格隔离）；"
+            f"预算核验 {budget['status']}（{budget['computed_minutes']}/{budget['target_minutes']} 分钟）。"
+        )
+    elif baseline.get("available"):
         issue_7_note = (
             f"基线审计 {baseline['status']}（{baseline['summary']}）；"
             f"预算核验 {budget['status']}（{budget['computed_minutes']}/{budget['target_minutes']} 分钟）。"

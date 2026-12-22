@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "issue_number": 7,
+  "generated_at": "2026-12-22",
+  "doc_audit_is_not_merge_approval": true,
+  "doc_audit_boundary_statement": "此前 outputs/ai-history-lecture/MIT公理设计审计报告.md 仅针对讲座交付文档链，不得作为任何仓库的代码合并放行意见。",
+  "primary_repository": {
+    "name": "report_paper-",
+    "remote_url": "https://github.com/netbaby7503/report_paper-",
+    "branch": "main",
+    "base_commit": "e29caa447b7e016fd06e3ac17fedf98ed788cdca",
+    "head_commit": "7d95c49d6cdb42d0b6d34f37fdcf8add769ec8a0",
+    "compare_url": "https://github.com/netbaby7503/report_paper-/compare/e29caa447b7e016fd06e3ac17fedf98ed788cdca...7d95c49d6cdb42d0b6d34f37fdcf8add769ec8a0",
+    "pull_requests": [],
+    "business_goal": "交付可全量运行的零依赖讲座报告写作工作台（Report Paper Studio v0.4），贯通五角色流水线、六阶段审校放行闸门、150分钟预算与来源溯源审计及离线备用演练体系。",
+    "cn_fr_dp_doc": "docs/architecture/code-audit-baseline.md",
+    "code_audit_report": "docs/architecture/mit-code-audit-report.md",
+    "prerequisites": [
+      "Python >= 3.10 (pure stdlib runtime)",
+      "Git CLI",
+      "Node.js >= 18 (optional, for frontend syntax check)"
+    ],
+    "reproducible_commands": [
+      "PYTHONPATH=src python3 -B -m unittest discover -s tests -v",
+      "PYTHONPATH=src python3 -m report_paper doctor",
+      "python3 -B tools/audit_code_baseline.py --json",
+      "python3 -B tools/audit_lecture_budget.py",
+      "python3 -B tools/check_sources.py",
+      "python3 -B tools/verify_rehearsal_bundle.py"
+    ],
+    "verified_results": {
+      "tests": "72/72 OK",
+      "doctor": "8/8 PASS (free port 8779; default 8765 auto-rolls over when occupied)",
+      "budget_audit": "PASS (150/150 min)",
+      "sources_audit": "10/13 verified, 0 errors",
+      "rehearsal_bundle": "3/3 offline fallback PASS, 0 CDN leaks",
+      "verified_at": "2026-12-22"
+    }
+  },
+  "external_components": [
+    {
+      "alias": "lesson-plan-web",
+      "role_in_lecture": "lsflow.net 11 步备课工作流平台",
+      "remote_url": "https://github.com/netbaby7503/lesson-plan-web",
+      "pinned_ref": "origin/main",
+      "pinned_commit": "09c6c407cfa8bef7646983a64073a574cb28aa54",
+      "compare_or_pr_urls": [
+        "https://github.com/netbaby7503/lesson-plan-web/pull/56",
+        "https://github.com/netbaby7503/lesson-plan-web/pull/51",
+        "https://github.com/netbaby7503/lesson-plan-web/pull/58",
+        "https://github.com/netbaby7503/lesson-plan-web/compare/f00a3d7c80f845ce61a14fea3be6cbfb526c72e7...09c6c407cfa8bef7646983a64073a574cb28aa54"
+      ],
+      "key_files": [
+        "worker/lib/steps.ts",
+        "worker/services/state.ts",
+        "worker/routes/steps.ts",
+        "worker/services/repository.ts",
+        "package.json"
+      ],
+      "prerequisites": [
+        "Node.js >= 20",
+        "npm (install devDependencies: TypeScript, Vite, Vitest, oxlint, Wrangler)"
+      ],
+      "reproducible_commands": [
+        "npm run typecheck",
+        "npm run lint",
+        "npm test",
+        "npm run test:prompt-boundaries",
+        "npm run build"
+      ],
+      "verified_check_summary": "GitHub origin/main pinned at 09c6c40 (2026-12-14, PR #56 merged, no release tags yet). Latest GitHub Actions 'lesson-plan-web CI' run #49321628441 on 09c6c40 concluded failure (webapp: failure; https://github.com/netbaby7503/lesson-plan-web/actions/runs/49321628441); last green CI run was #46363865170 on b0dfa34 (2026-11-30). Read-only check confirmed all 4 key worker files exist.",
+      "local_workstation_note": "Primary local checkout sits at older commit f00a3d7 with 4 modified tracked frontend files (src/App.css, src/components/AuthBar.tsx, src/components/Icon.tsx, src/pages/AuthGate.tsx); secondary worktree (lesson-plan-web-2) is clean at 09c6c40 matching GitHub origin/main. Remote origin/main commit 09c6c40 is locatable on GitHub, but local dirty checkout is never equated with a clean release baseline."
+    },
+    {
+      "alias": "Plug-ins",
+      "role_in_lecture": "WPS 演示互动网页加载项（PPT 内嵌网页与翻页同步）",
+      "remote_url": "https://github.com/netbaby7503/Plug-ins",
+      "pinned_ref": "v0.3.28",
+      "pinned_commit": "0723982ba5d9266be4d794935c6c709e84e88875",
+      "compare_or_pr_urls": [
+        "https://github.com/netbaby7503/Plug-ins/compare/v0.3.24...v0.3.28",
+        "https://github.com/netbaby7503/Plug-ins/pull/27",
+        "https://github.com/netbaby7503/Plug-ins/pull/25",
+        "https://github.com/netbaby7503/Plug-ins/pull/23",
+        "https://github.com/netbaby7503/Plug-ins/releases/tag/v0.3.24"
+      ],
+      "key_files": [
+        "addon/js/sync.js",
+        "addon/js/main.js",
+        "Cargo.toml",
+        "src-tauri/Cargo.toml",
+        "package.json"
+      ],
+      "prerequisites": [
+        "Node.js >= 22.13 (per package.json engines.node)",
+        "Rust / Cargo toolchain (for cargo test and cargo clippy)",
+        "POSIX sh"
+      ],
+      "reproducible_commands": [
+        "npm test",
+        "npm run version:check",
+        "npm run lint:sh",
+        "npm run check",
+        "npm run build"
+      ],
+      "verified_check_summary": "Immutable tag v0.3.28 (0723982, 2026-12-22) matches origin/main. Local read-only 'node --test test/*.test.js' passed 204/204 tests (0 fail, 5.76s) on 2026-12-22. Remote GitHub Actions 'Build and publish installers' run #50950936529 on v0.3.28 concluded failure (build-macos: failure, build-windows: failure, release: skipped; https://github.com/netbaby7503/Plug-ins/actions/runs/50950936529); latest published GitHub Release page remains v0.3.24.",
+      "local_workstation_note": "Both primary checkout and secondary worktree (wps) are CLEAN (0 dirty items) at immutable tag v0.3.28 (0723982). Clean source baseline is established, while independent PR code review and live WPS hardware rehearsal remain separate gates."
+    },
+    {
+      "alias": "doubao_plug-ins",
+      "role_in_lecture": "豆包放映窗口 / SlideTalk 桌面助手（放映占位框覆盖与手机语音输入）",
+      "remote_url": "https://github.com/netbaby7503/doubao_plug-ins",
+      "pinned_ref": "v2.0.20",
+      "pinned_commit": "41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc",
+      "compare_or_pr_urls": [
+        "https://github.com/netbaby7503/doubao_plug-ins/releases/tag/v2.0.20",
+        "https://github.com/netbaby7503/doubao_plug-ins/compare/v2.0.19...v2.0.20",
+        "https://github.com/netbaby7503/doubao_plug-ins/pull/27",
+        "https://github.com/netbaby7503/doubao_plug-ins/pull/6",
+        "https://github.com/netbaby7503/doubao_plug-ins/pull/5"
+      ],
+      "key_files": [
+        "prototype/m1-mac-native/src/main.cjs",
+        "prototype/m1-mac-native/src/watcher.swift",
+        "prototype/m1-mac-native/package.json"
+      ],
+      "prerequisites": [
+        "Node.js >= 20 and npm",
+        "Electron 44.9.3 (installed via prototype/m1-mac-native/package.json)",
+        "macOS Xcode Command Line Tools (swiftc, for test:swift)"
+      ],
+      "reproducible_commands": [
+        "npm --prefix prototype/m1-mac-native test",
+        "npm --prefix prototype/m1-mac-native run test:swift"
+      ],
+      "verified_check_summary": "Immutable tag and Latest GitHub Release v2.0.20 (41bd9b0, 2026-12-22) matches origin/main. Local read-only 'node --test' in prototype/m1-mac-native ran 98 tests: 94 PASS, 4 FAIL (2.29s) on 2026-12-22. Remote GitHub Actions 'SlideTalk Desktop Build & Verification' run #50942752955 on 41bd9b0 concluded failure (mac-build: failure, windows-build: failure; https://github.com/netbaby7503/doubao_plug-ins/actions/runs/50942752955).",
+      "local_workstation_note": "Tracked source at immutable GitHub tag v2.0.20 (41bd9b0) has 0 tracked modifications locally (only 20 untracked local installer binaries under release/), so the remote GitHub tag v2.0.20 is clean and locatable; secondary local worktree (issue-1 @ adea21e) has 26 deleted tracked files and 3 untracked installers and must not be used as an audit baseline."
+    }
+  ],
+  "acceptance_criteria": {
+    "diff_locatable": true,
+    "cn_fr_explicit": true,
+    "checks_reproducible": true,
+    "doc_audit_isolated": true
+  }
+}

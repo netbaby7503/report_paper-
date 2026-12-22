@@ -39,3 +39,18 @@
 - **Temporary Artifacts Removed**: Zero temporary projects left in `projects/` — only curated seeded sample `ai-20261222-065908-17e42168` (`ai-20261222-065908-17e42168.json` + directory).
 - **Persistent Server Preserved**: `http://127.0.0.1:8765/api/health` remains live (`HTTP 200 OK`, `version: "0.4.0"`, PID `97528`).
 - **Live Browser Ready for 周老师**: `ego-lite` TaskSpace `"Report Paper Studio"` (`p2`) is refreshed to `v0.4.0` and kept open for immediate use.
+
+---
+
+## 4. `v0.4.1` Addendum — Issue #7 Code-Level Audit Baseline Completion E2E Verification (2026-12-22)
+
+**Verdict**: `PASS` — Upgraded persistent local studio server to **`v0.4.1`** (`http://127.0.0.1:8765`, PID `14751`), confirmed **`84/84` unit tests OK**, **`doctor` `8/8 PASS`** (on clean port `8765`), **`tools/audit_code_baseline.py --json` `issue_7_ready: true` (`4/4` criteria PASS)**, and verified live Issue #7 completion in both isolated background `ego-lite` (`"rp-v041-issue7"`, `1440×900 @2x`) and read-only `cua-driver`.
+
+| Check | Verdict | Verified Evidence |
+|---|---|---|
+| **Unit & Integration Suite** | **PASS** | `PYTHONPATH=src python3 -B -m unittest discover -s tests -v` → **`84/84 OK`** (`24.308s`), including dynamic `__version__` assertions in `tests/test_pm_fullrun.py` and Issue #7 manifest/UI contract tests in `tests/test_code_baseline.py` & `tests/test_issue7_studio.py`. |
+| **CLI Validators & `doctor`** | **PASS** | `report_paper doctor` → **`8/8 PASS`** (`0 warn`, `0 fail`); `tools/audit_code_baseline.py --json` → **`issue_7_ready: true` (`4/4`)** (`diff_locatable`, `cn_fr_explicit`, `checks_reproducible`, `doc_audit_isolated`); `check_sources.py` → `10/13 verified, 0 errors`; `audit_lecture_budget.py` → `150/150 min`; `verify_rehearsal_bundle.py` → `3/3 PASS (0 CDN leaks)`; `report_paper pm-report` → **zero `[P0 | #7]` blocker**; `node --check web/app.js` & `bash -n scripts/start_studio.sh` PASS. |
+| **Live `ego-lite` UI (`rp-v041-issue7`, `1440×900 @2x`)** | **PASS** | `issue-row-1` & `issue-row-7` BOTH render **`已完成`** (`.is-done`); `code-baseline-card` renders `code-baseline-status-badge` (**`基线已锁定 · 4/4 通过`**), all 4 passed criteria pills (`issue7-criterion-1..4`), and all 4 pinned target repo rows (`report_paper-` `main · 7d95c49`, `lesson-plan-web` `origin/main · 09c6c40`, `Plug-ins` `v0.3.28 · 0723982`, `doubao_plug-ins` `v2.0.20 · 41bd9b0`) with **`clippedCount: 0`**; `pm-executive-report` has **`pmHasP0Issue7Blocker: false`**; clicking `btn-run-audit` refreshed live telemetry cleanly (`全量品控审计完成：时长 150/150 分钟，来源核验 10/13。`) with zero errors. |
+| **Visual Screenshot Audit** | **PASS** | Visually audited [08-issue7-baseline-done.png](file:///Users/zhoujun/development/report_paper-/docs/eval/screenshots-v04/08-issue7-baseline-done.png) (`852,826 B`) via `read_file` — crisp typography, balanced 2×2 baseline repo grid, green `基线已锁定 · 4/4 通过` & `#7 已完成` badges, zero clipping. |
+| **`cua-driver` Background Observation** | **PASS** | `cua-driver start_session` (`rp-v041-issue7-cua`, `effective_scope: "window"`, `desktop_unlocked: false`) → `list_windows` located live background `ego lite` window (`pid: 1698`, `window_id: 7613`, `title: "rp-v041-issue7"`, `is_on_screen: false`) → read-only `get_window_state` (`include_screenshot: false`, `ui_tree_revision: 1797943821091428`) cleanly verified window identity with zero foreground escalation → `end_session` (`active: false`). |
+| **Clean Teardown & User Tab Refresh** | **PASS** | Closed `"rp-v041-issue7"` (`keep: []`), reloaded 周老师's kept `"Report Paper Studio"` tab to live `v0.4.1` (`http://127.0.0.1:8765/`), and kept persistent `v0.4.1` studio server (PID `14751`) running cleanly. |

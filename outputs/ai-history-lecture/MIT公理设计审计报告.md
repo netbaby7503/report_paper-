@@ -1,6 +1,10 @@
 # 《应用为王：AI 如何走进历史教学》交付集
 # MIT 公理设计审计报告
 
+> [!IMPORTANT]
+> **审计范围与合并放行隔离声明（Audit Scope & Non-Merge-Approval Guardrail）**：本文件**仅针对 `outputs/ai-history-lecture/` 讲座文档交付链**开展文档级 MIT 公理设计审计，**不得作为代码合并放行意见**，亦不可替代主仓库或任何外部关联仓库的源码/PR 评审。
+> 如需查阅主仓库与三个外部关联仓库的代码级审计基线、不可变 GitHub 锚定清单与代码级 MIT 公理设计审计报告，请参阅 [docs/architecture/code-audit-baseline.md](../../docs/architecture/code-audit-baseline.md)、[docs/architecture/mit-code-audit-report.md](../../docs/architecture/mit-code-audit-report.md) 及 [docs/architecture/audit-baseline-manifest.json](../../docs/architecture/audit-baseline-manifest.json)。
+
 **审计日期**：2026-11-30  
 **审计基线**：`e29caa4`（`Initialize repository with main branch`）  
 **审计对象**：`outputs/ai-history-lecture/` 下讲座、配套材料、审计记录及其预算/来源校验工具  
