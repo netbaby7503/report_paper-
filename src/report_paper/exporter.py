@@ -8,7 +8,10 @@ fallback quick cards (modeled after marp-team/marp-cli + Slidev presenter cues).
 from __future__ import annotations
 
 import html
+import io
+import json
 import re
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -18,10 +21,10 @@ from report_paper.audit_engine import (
     HEADING_RE,
     STAGE_CUE_RE,
     audit_budget_markdown,
-    audit_rehearsal,
     audit_sources,
     get_git_commit_sha,
 )
+from report_paper.rehearsal_service import audit_rehearsal, build_rehearsal_certificate
 from report_paper.roles_registry import (
     discover_manuscripts,
     extract_title,
@@ -33,6 +36,20 @@ RANGE_HEADER_RE = re.compile(
     r"(?P<start>\d{1,3})\s*(?:–|—|-|至|~|～)\s*"
     r"(?P<end>\d{1,3})\s*(?:分钟|分|min(?:utes?)?|m\b)",
     re.IGNORECASE,
+)
+DURATION_HEADER_RE = re.compile(
+    r"(?:[（(\[【]\s*|\b|[:：｜|]\s*)(?P<minutes>\d+(?:\.\d+)?)\s*(?:分钟|分|min(?:utes?)?)(?:\s*[）)\]】]|\b)",
+    re.IGNORECASE,
+)
+SOURCE_ID_COMMENT_RE = re.compile(r"<!--\s*source_id\s*:\s*([^>]+?)\s*-->", re.IGNORECASE)
+INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
+INLINE_LINK_MD_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
+INLINE_BOLD_RE = re.compile(r"\*\*([^\*\n]+)\*\*")
+INLINE_ITALIC_RE = re.compile(r"(?<!\*)\*([^\*\n]+)\*(?!\*)")
+ORDERED_LIST_RE = re.compile(r"^\s*\d+[.)]\s+(.*)$")
+UNORDERED_LIST_RE = re.compile(r"^\s*[-*+]\s+(.*)$")
+ZIP_FALLBACK_ALLOWED_EXTENSIONS: frozenset[str] = frozenset(
+    {".html", ".json", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".css", ".js", ".txt"}
 )
 
 
@@ -1332,4 +1349,841 @@ def export_offline_presenter_html(
         },
         "html": html_doc,
         "bytes": html_bytes,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Print-Ready Handout HTML with STORM Compiled Endnotes (v0.6.0)
+# ---------------------------------------------------------------------------
+
+
+def _extract_time_margin_label(heading_text: str) -> str:
+    range_match = RANGE_HEADER_RE.search(heading_text)
+    if range_match:
+        start_m = int(range_match.group("start"))
+        end_m = int(range_match.group("end"))
+        span = end_m - start_m
+        return f"{start_m}–{end_m} min ({span}m)" if span > 0 else f"{start_m}–{end_m} min"
+    dur_match = DURATION_HEADER_RE.search(heading_text)
+    if dur_match:
+        return f"{dur_match.group('minutes')} min"
+    return ""
+
+
+class _EndnoteCollector:
+    """Compile inline `<!-- source_id: ... -->` markers into sequential `[1]..[N]` endnotes."""
+
+    def __init__(self, sources_by_id: dict[str, dict[str, Any]]) -> None:
+        self._sources_by_id = sources_by_id
+        self._id_to_num: dict[str, int] = {}
+        self.cited: list[dict[str, Any]] = []
+        self.inline_ref_count: int = 0
+
+    def register(self, source_id: str) -> int:
+        sid = source_id.strip()
+        if sid in self._id_to_num:
+            return self._id_to_num[sid]
+        num = len(self.cited) + 1
+        self._id_to_num[sid] = num
+        src = self._sources_by_id.get(sid)
+        if src is not None:
+            entry = {
+                "number": num,
+                "source_id": sid,
+                "status": str(src.get("status") or "needs_verification"),
+                "type": str(src.get("type") or "unknown"),
+                "claim": str(src.get("claim") or sid),
+                "location": str(src.get("location") or "未提供公开定位"),
+                "version": str(src.get("version") or "未固定版本"),
+                "can_prove": str(src.get("can_prove") or ""),
+                "cannot_prove": str(src.get("cannot_prove") or ""),
+                "registered": True,
+            }
+        else:
+            entry = {
+                "number": num,
+                "source_id": sid,
+                "status": "unregistered",
+                "type": "unknown",
+                "claim": "未在 sources.yaml 中登记的引用标识",
+                "location": "待补录来源定位",
+                "version": "未固定版本",
+                "can_prove": "尚未在来源台账中核定可证明范围",
+                "cannot_prove": "未核验登记前不得作为已证实史料或数据外推",
+                "registered": False,
+            }
+        self.cited.append(entry)
+        return num
+
+    def render_inline(self, raw_text: str) -> str:
+        """HTML-escape text first, render safe Markdown formatting, and inject `[n]` superscripts."""
+        cite_tokens: list[str] = []
+
+        def _replace_cite(match: re.Match[str]) -> str:
+            raw_ids = match.group(1)
+            ids = [part.strip() for part in re.split(r"[,;\s]+", raw_ids) if part.strip()]
+            if not ids:
+                return ""
+            sup_parts: list[str] = []
+            for sid in ids:
+                num = self.register(sid)
+                self.inline_ref_count += 1
+                info = self.cited[num - 1]
+                tooltip = html.escape(f"[{num}] {sid}: {info['claim'][:80]}", quote=True)
+                sup_parts.append(
+                    f'<sup class="cite-ref"><a href="#endnote-{num}" title="{tooltip}">[{num}]</a></sup>'
+                )
+            token = f"\x00CITE{len(cite_tokens)}\x00"
+            cite_tokens.append("".join(sup_parts))
+            return token
+
+        with_cites = SOURCE_ID_COMMENT_RE.sub(_replace_cite, raw_text)
+        escaped = html.escape(with_cites, quote=True)
+
+        code_tokens: list[str] = []
+
+        def _replace_code(match: re.Match[str]) -> str:
+            token = f"\x00CODE{len(code_tokens)}\x00"
+            code_tokens.append(f"<code>{match.group(1)}</code>")
+            return token
+
+        escaped = INLINE_CODE_RE.sub(_replace_code, escaped)
+
+        link_tokens: list[str] = []
+
+        def _replace_link(match: re.Match[str]) -> str:
+            label = match.group(1)
+            href = match.group(2)
+            href_lower = href.lower()
+            if href_lower.startswith(("https://", "http://", "#")):
+                token = f"\x00LINK{len(link_tokens)}\x00"
+                link_tokens.append(
+                    f'<a href="{href}" rel="noopener noreferrer">{label}</a>'
+                )
+                return token
+            return label
+
+        escaped = INLINE_LINK_MD_RE.sub(_replace_link, escaped)
+        escaped = INLINE_BOLD_RE.sub(r"<strong>\1</strong>", escaped)
+        escaped = INLINE_ITALIC_RE.sub(r"<em>\1</em>", escaped)
+
+        for idx, html_piece in enumerate(link_tokens):
+            escaped = escaped.replace(f"\x00LINK{idx}\x00", html_piece)
+        for idx, html_piece in enumerate(code_tokens):
+            escaped = escaped.replace(f"\x00CODE{idx}\x00", html_piece)
+        for idx, html_piece in enumerate(cite_tokens):
+            escaped = escaped.replace(f"\x00CITE{idx}\x00", html_piece)
+
+        return escaped
+
+
+def _render_handout_markdown_body(
+    markdown: str,
+    collector: _EndnoteCollector,
+) -> tuple[str, list[dict[str, Any]]]:
+    """Convert manuscript Markdown into clean semantic HTML + TOC entries (XSS-safe)."""
+    lines = markdown.splitlines()
+    blocks: list[str] = []
+    toc_entries: list[dict[str, Any]] = []
+
+    idx = 0
+    total_lines = len(lines)
+    sec_counter = 0
+    skipped_first_h1 = False
+
+    while idx < total_lines:
+        raw_line = lines[idx]
+        stripped = raw_line.strip()
+
+        if not stripped:
+            idx += 1
+            continue
+
+        # Fenced code block
+        if stripped.startswith(("```", "~~~")):
+            fence = stripped[:3]
+            code_lines: list[str] = []
+            idx += 1
+            while idx < total_lines and not lines[idx].strip().startswith(fence):
+                code_lines.append(lines[idx])
+                idx += 1
+            if idx < total_lines:
+                idx += 1
+            code_escaped = html.escape("\n".join(code_lines), quote=True)
+            blocks.append(f'<pre class="code-block"><code>{code_escaped}</code></pre>')
+            continue
+
+        # Horizontal rule
+        if re.match(r"^(?:[-*_]\s*){3,}$", stripped):
+            blocks.append('<hr class="section-rule" />')
+            idx += 1
+            continue
+
+        # Heading
+        h_match = HEADING_RE.match(raw_line)
+        if h_match:
+            level = len(h_match.group(1))
+            raw_heading = h_match.group(2).strip()
+            idx += 1
+            if level == 1 and not skipped_first_h1:
+                skipped_first_h1 = True
+                continue
+            sec_counter += 1
+            anchor = f"sec-{sec_counter}"
+            rendered_heading = collector.render_inline(raw_heading)
+            plain_heading = SOURCE_ID_COMMENT_RE.sub("", raw_heading).strip()
+            time_label = _extract_time_margin_label(plain_heading)
+
+            if level in {2, 3}:
+                toc_entries.append(
+                    {
+                        "id": anchor,
+                        "level": level,
+                        "text": plain_heading,
+                        "time_label": time_label,
+                    }
+                )
+            tag_level = min(max(level, 2), 4)
+            if tag_level == 2 and time_label:
+                blocks.append(
+                    f'<div class="h2-row" id="{anchor}">'
+                    f'<h2 class="section-heading">{rendered_heading}</h2>'
+                    f'<span class="margin-time-badge">{html.escape(time_label, quote=True)}</span>'
+                    "</div>"
+                )
+            else:
+                blocks.append(f'<h{tag_level} id="{anchor}">{rendered_heading}</h{tag_level}>')
+            continue
+
+        # GFM Table
+        if stripped.startswith("|") and idx + 1 < total_lines:
+            next_stripped = lines[idx + 1].strip()
+            if next_stripped.startswith("|") and set(
+                next_stripped.replace("|", "").replace(":", "").replace("-", "").strip()
+            ) == set():
+                header_cells = [c.strip() for c in stripped.strip("|").split("|")]
+                idx += 2
+                body_rows: list[list[str]] = []
+                while idx < total_lines and lines[idx].strip().startswith("|"):
+                    body_rows.append(
+                        [c.strip() for c in lines[idx].strip().strip("|").split("|")]
+                    )
+                    idx += 1
+                thead = "".join(f"<th>{collector.render_inline(cell)}</th>" for cell in header_cells)
+                tbody_parts: list[str] = []
+                for row in body_rows:
+                    padded = row + [""] * max(0, len(header_cells) - len(row))
+                    tds = "".join(
+                        f"<td>{collector.render_inline(padded[c])}</td>"
+                        for c in range(len(header_cells))
+                    )
+                    tbody_parts.append(f"<tr>{tds}</tr>")
+                blocks.append(
+                    '<div class="table-wrap"><table class="handout-table">'
+                    f"<thead><tr>{thead}</tr></thead>"
+                    f"<tbody>{''.join(tbody_parts)}</tbody>"
+                    "</table></div>"
+                )
+                continue
+
+        # Blockquote
+        if stripped.startswith(">"):
+            quote_lines: list[str] = []
+            while idx < total_lines and lines[idx].strip().startswith(">"):
+                quote_lines.append(re.sub(r"^\s{0,3}>\s?", "", lines[idx]).strip())
+                idx += 1
+            quote_html = "<br />".join(
+                collector.render_inline(ql) for ql in quote_lines if ql
+            )
+            blocks.append(f'<blockquote class="handout-quote">{quote_html}</blockquote>')
+            continue
+
+        # Unordered list
+        if UNORDERED_LIST_RE.match(raw_line):
+            items: list[str] = []
+            while idx < total_lines and UNORDERED_LIST_RE.match(lines[idx]):
+                m = UNORDERED_LIST_RE.match(lines[idx])
+                if m:
+                    items.append(f"<li>{collector.render_inline(m.group(1).strip())}</li>")
+                idx += 1
+            blocks.append(f'<ul class="handout-list">{"".join(items)}</ul>')
+            continue
+
+        # Ordered list
+        if ORDERED_LIST_RE.match(raw_line):
+            items = []
+            while idx < total_lines and ORDERED_LIST_RE.match(lines[idx]):
+                m = ORDERED_LIST_RE.match(lines[idx])
+                if m:
+                    items.append(f"<li>{collector.render_inline(m.group(1).strip())}</li>")
+                idx += 1
+            blocks.append(f'<ol class="handout-list">{"".join(items)}</ol>')
+            continue
+
+        # Paragraph
+        para_lines: list[str] = []
+        while idx < total_lines:
+            cur = lines[idx]
+            cur_s = cur.strip()
+            if (
+                not cur_s
+                or cur_s.startswith(("```", "~~~", ">", "|"))
+                or HEADING_RE.match(cur)
+                or UNORDERED_LIST_RE.match(cur)
+                or ORDERED_LIST_RE.match(cur)
+                or re.match(r"^(?:[-*_]\s*){3,}$", cur_s)
+            ):
+                break
+            para_lines.append(cur_s)
+            idx += 1
+        if para_lines:
+            blocks.append(f"<p>{collector.render_inline(' '.join(para_lines))}</p>")
+
+    return "\n".join(blocks), toc_entries
+
+
+def export_handout_html(
+    repo_root: Path,
+    manuscript_id: str | None = None,
+) -> dict[str, Any]:
+    """Compile a print-ready zero-CDN academic/speech handout HTML with STORM endnotes."""
+    root = repo_root.resolve()
+    resolved_id, rel_path, title, content = _resolve_manuscript_source(root, manuscript_id)
+
+    sources_audit = audit_sources(root)
+    budget = audit_budget_markdown(content, target_minutes=150, source_label=rel_path)
+    commit_sha = get_git_commit_sha(root)
+    generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    sources_by_id: dict[str, dict[str, Any]] = {
+        str(item["source_id"]): item
+        for item in (sources_audit.get("sources") or [])
+        if isinstance(item, dict) and item.get("source_id")
+    }
+
+    collector = _EndnoteCollector(sources_by_id)
+    body_html, toc_entries = _render_handout_markdown_body(content, collector)
+
+    esc = lambda val: html.escape(str(val), quote=True)
+
+    toc_items_html: list[str] = []
+    for item in toc_entries:
+        lvl_cls = "toc-sub" if item["level"] >= 3 else "toc-main"
+        time_span = (
+            f'<span class="toc-time">{esc(item["time_label"])}</span>'
+            if item.get("time_label")
+            else ""
+        )
+        toc_items_html.append(
+            f'<li class="{lvl_cls}"><a href="#{esc(item["id"])}">{esc(item["text"])}</a>{time_span}</li>'
+        )
+    toc_markup = (
+        f'<nav class="toc-box" aria-label="讲义目录" data-testid="handout-toc">'
+        f'<h2 class="toc-title">讲义目录与时间节奏锚点</h2>'
+        f'<ol class="toc-list">{"".join(toc_items_html)}</ol>'
+        f"</nav>"
+        if toc_items_html
+        else ""
+    )
+
+    endnote_rows: list[str] = []
+    if collector.cited:
+        for note in collector.cited:
+            endnote_rows.append(
+                f'<li id="endnote-{note["number"]}" class="endnote-item" data-source-id="{esc(note["source_id"])}">'
+                f'  <div class="endnote-head">'
+                f'    <span class="endnote-num">[{note["number"]}]</span>'
+                f'    <code class="endnote-id">{esc(note["source_id"])}</code>'
+                f'    <span class="endnote-status">{esc(note["status"])}</span>'
+                f"  </div>"
+                f'  <p class="endnote-claim"><strong>核心主张：</strong>{esc(note["claim"])}</p>'
+                f'  <p class="endnote-meta"><strong>来源定位：</strong>{esc(note["location"])} ｜ <strong>版本：</strong>{esc(note["version"])}</p>'
+                f'  <p class="endnote-bound"><strong>可证明（can_prove）：</strong>{esc(note["can_prove"])}</p>'
+                f'  <p class="endnote-bound endnote-limit"><strong>不可证明边界（cannot_prove）：</strong>{esc(note["cannot_prove"])}</p>'
+                f"</li>"
+            )
+        endnotes_body = f'<ol class="endnote-list">{"".join(endnote_rows)}</ol>'
+    else:
+        endnotes_body = (
+            '<p class="endnote-empty">'
+            f'本讲稿未包含行内 <code>&lt;!-- source_id: ... --&gt;</code> 引用标记。'
+            f'当前仓库来源台账共登记 {sources_audit["total"]} 条（已核验 {sources_audit["verified"]} 条）。'
+            "</p>"
+        )
+
+    safe_title = esc(title)
+    safe_path = esc(rel_path)
+    safe_commit = esc(commit_sha[:12])
+    safe_gen = esc(generated_at)
+    safe_ver = esc(__version__)
+
+    html_doc = f"""<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{safe_title} · 打印版讲义与尾注 (Report Paper Studio v{safe_ver})</title>
+  <style>
+    :root {{
+      --paper-bg: #faf8f3;
+      --sheet-bg: #ffffff;
+      --ink: #1e1c18;
+      --ink-soft: #4d473d;
+      --ink-muted: #766e60;
+      --border: #ded7c9;
+      --accent: #8c3b1d;
+      --accent-soft: #f6ebe5;
+      --font-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, "Times New Roman", serif;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+    }}
+    * {{ box-sizing: border-box; }}
+    body {{
+      margin: 0;
+      background: var(--paper-bg);
+      color: var(--ink);
+      font-family: var(--font-serif);
+      line-height: 1.82;
+      font-size: 16px;
+    }}
+    .print-toolbar {{
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.7rem 1.5rem;
+      background: #1e1c18;
+      color: #f6f2e8;
+      font-family: var(--font-sans);
+      font-size: 0.85rem;
+    }}
+    .print-btn {{
+      appearance: none;
+      border: 1px solid #d49a6a;
+      background: #8c3b1d;
+      color: #fff;
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      padding: 0.38rem 0.9rem;
+      border-radius: 6px;
+      cursor: pointer;
+    }}
+    .handout-sheet {{
+      max-width: 860px;
+      margin: 2rem auto 3.5rem;
+      padding: 3rem 3.4rem;
+      background: var(--sheet-bg);
+      border: 1px solid var(--border);
+      box-shadow: 0 14px 36px rgba(30, 28, 24, 0.08);
+    }}
+    .doc-header {{
+      border-bottom: 2px solid var(--ink);
+      padding-bottom: 1.25rem;
+      margin-bottom: 1.8rem;
+    }}
+    .doc-kicker {{
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 0.45rem;
+    }}
+    .doc-title {{
+      margin: 0 0 0.8rem;
+      font-size: 1.95rem;
+      line-height: 1.32;
+      color: var(--ink);
+    }}
+    .doc-meta-grid {{
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 0.45rem 1rem;
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      color: var(--ink-soft);
+    }}
+    .toc-box {{
+      background: #f9f6ef;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      padding: 1rem 1.3rem;
+      margin-bottom: 2rem;
+      font-family: var(--font-sans);
+    }}
+    .toc-title {{
+      margin: 0 0 0.65rem;
+      font-size: 0.95rem;
+      color: var(--accent);
+    }}
+    .toc-list {{
+      margin: 0;
+      padding-left: 1.2rem;
+      font-size: 0.88rem;
+    }}
+    .toc-list li {{
+      margin: 0.25rem 0;
+      display: flex;
+      justify-content: space-between;
+      gap: 0.8rem;
+      align-items: baseline;
+    }}
+    .toc-list li.toc-sub {{
+      margin-left: 1.1rem;
+      color: var(--ink-soft);
+      font-size: 0.83rem;
+    }}
+    .toc-list a {{
+      color: inherit;
+      text-decoration: none;
+    }}
+    .toc-list a:hover {{ text-decoration: underline; }}
+    .toc-time {{
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--accent);
+      white-space: nowrap;
+    }}
+    .h2-row {{
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 1rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.35rem;
+      margin-top: 2.2rem;
+      margin-bottom: 0.9rem;
+    }}
+    .section-heading, h2 {{
+      font-family: var(--font-sans);
+      font-size: 1.28rem;
+      line-height: 1.38;
+      margin: 1.9rem 0 0.8rem;
+      color: var(--ink);
+    }}
+    .h2-row .section-heading {{
+      margin: 0;
+    }}
+    .margin-time-badge {{
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid #e2c0b0;
+      border-radius: 999px;
+      padding: 0.16rem 0.65rem;
+      white-space: nowrap;
+    }}
+    h3 {{
+      font-family: var(--font-sans);
+      font-size: 1.06rem;
+      margin: 1.4rem 0 0.55rem;
+      color: var(--accent);
+    }}
+    h4 {{
+      font-family: var(--font-sans);
+      font-size: 0.96rem;
+      margin: 1.1rem 0 0.4rem;
+    }}
+    p {{
+      margin: 0 0 0.95rem;
+      text-align: justify;
+    }}
+    .handout-quote {{
+      margin: 1rem 0;
+      padding: 0.75rem 1.15rem;
+      border-left: 3px solid var(--accent);
+      background: #faf5ef;
+      color: var(--ink-soft);
+    }}
+    .handout-list {{
+      margin: 0.4rem 0 1rem;
+      padding-left: 1.45rem;
+    }}
+    .handout-list li {{
+      margin: 0.35rem 0;
+    }}
+    .table-wrap {{
+      overflow-x: auto;
+      margin: 1rem 0 1.25rem;
+    }}
+    .handout-table {{
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-sans);
+      font-size: 0.86rem;
+    }}
+    .handout-table th, .handout-table td {{
+      border: 1px solid var(--border);
+      padding: 0.45rem 0.65rem;
+      text-align: left;
+      vertical-align: top;
+    }}
+    .handout-table th {{
+      background: #f4efe4;
+      font-weight: 600;
+    }}
+    .code-block {{
+      background: #f5f2ea;
+      border: 1px solid var(--border);
+      padding: 0.85rem 1rem;
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      line-height: 1.5;
+    }}
+    code {{
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      background: #f3efe6;
+      padding: 0.08rem 0.3rem;
+      border-radius: 3px;
+    }}
+    .cite-ref a {{
+      color: var(--accent);
+      text-decoration: none;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 0 0.12rem;
+    }}
+    .section-rule {{
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 1.6rem 0;
+    }}
+    .endnotes {{
+      margin-top: 2.8rem;
+      padding-top: 1.4rem;
+      border-top: 2px solid var(--ink);
+      font-family: var(--font-sans);
+    }}
+    .endnotes h2 {{
+      margin-top: 0;
+      color: var(--accent);
+    }}
+    .endnote-list {{
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }}
+    .endnote-item {{
+      border: 1px solid var(--border);
+      background: #fcfaf5;
+      padding: 0.85rem 1rem;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      line-height: 1.6;
+    }}
+    .endnote-head {{
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.4rem;
+    }}
+    .endnote-num {{
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--accent);
+    }}
+    .endnote-status {{
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      padding: 0.1rem 0.45rem;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }}
+    .endnote-claim, .endnote-meta, .endnote-bound {{
+      margin: 0.25rem 0;
+      text-align: left;
+    }}
+    .endnote-limit {{
+      color: var(--ink-soft);
+    }}
+    @page {{
+      size: A4;
+      margin: 18mm 16mm;
+    }}
+    @media print {{
+      .no-print {{ display: none !important; }}
+      body {{
+        background: #ffffff;
+        color: #000000;
+        font-size: 11pt;
+        line-height: 1.65;
+      }}
+      .handout-sheet {{
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        border: none;
+        box-shadow: none;
+      }}
+      h2, h3, .h2-row {{ break-after: avoid; page-break-after: avoid; }}
+      blockquote, table, .endnote-item, .toc-box, pre {{
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }}
+    }}
+  </style>
+</head>
+<body>
+  <div class="print-toolbar no-print">
+    <span>Report Paper Studio v{safe_ver} · 打印版讲义与 STORM 溯源尾注（零 CDN 离线可用）</span>
+    <button class="print-btn" type="button" onclick="window.print()">打印 / 另存为 PDF</button>
+  </div>
+
+  <article class="handout-sheet">
+    <header class="doc-header">
+      <div class="doc-kicker">REPORT PAPER STUDIO · PRINT-READY LECTURE HANDOUT &amp; PROVENANCE ENDNOTES</div>
+      <h1 class="doc-title">{safe_title}</h1>
+      <div class="doc-meta-grid">
+        <div><strong>主讲稿源码：</strong><code>{safe_path}</code></div>
+        <div><strong>时长预算：</strong>{esc(budget["computed_minutes"])}/{esc(budget["target_minutes"])} 分钟（{esc(budget["status"])}）</div>
+        <div><strong>编目尾注：</strong>{len(collector.cited)} 条来源 / {collector.inline_ref_count} 处行内标注</div>
+        <div><strong>基线提交：</strong><code>{safe_commit}</code> · {safe_gen}</div>
+      </div>
+    </header>
+
+    {toc_markup}
+
+    <main class="handout-body" data-testid="handout-body">
+      {body_html}
+    </main>
+
+    <section id="endnotes" class="endnotes" data-testid="handout-endnotes">
+      <h2>参考文献与来源证明边界尾注表（STORM Provenance Endnotes）</h2>
+      <p class="endnote-meta">以下尾注按讲稿正文中 <code>&lt;!-- source_id: ... --&gt;</code> 首次出现顺序自动编译，并严格标注每条来源的「可证明范围」与「不可证明边界」。</p>
+      {endnotes_body}
+    </section>
+  </article>
+</body>
+</html>
+"""
+
+    if manuscript_id is None or not str(manuscript_id).strip():
+        filename = "handout-print.html"
+    else:
+        safe_slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", resolved_id).strip("-")
+        filename = f"{safe_slug}-handout-print.html" if safe_slug else "handout-print.html"
+
+    html_bytes = len(html_doc.encode("utf-8"))
+    return {
+        "format": "handout-html",
+        "filename": filename,
+        "manuscript_id": resolved_id,
+        "manuscript_path": rel_path,
+        "title": title,
+        "generated_at": generated_at,
+        "commit_sha": commit_sha,
+        "section_count": len(toc_entries),
+        "citation_count": len(collector.cited),
+        "inline_ref_count": collector.inline_ref_count,
+        "cited_source_ids": [item["source_id"] for item in collector.cited],
+        "html": html_doc,
+        "bytes": html_bytes,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Full Portable Stage-Delivery ZIP Bundle (v0.6.0, pure stdlib zipfile)
+# ---------------------------------------------------------------------------
+
+
+def export_delivery_zip(
+    repo_root: Path,
+    manuscript_id: str | None = None,
+) -> dict[str, Any]:
+    """Assemble a USB-ready offline delivery ZIP bundle in memory using pure stdlib zipfile."""
+    root = repo_root.resolve()
+    resolved_id, rel_path, title, content = _resolve_manuscript_source(root, manuscript_id)
+
+    marp_bundle = build_presenter_bundle(root, manuscript=manuscript_id)
+    presenter_html = export_offline_presenter_html(root, manuscript_id=manuscript_id)
+    handout_html = export_handout_html(root, manuscript_id=manuscript_id)
+    certificate = build_rehearsal_certificate(root)
+    sources_audit = audit_sources(root)
+
+    commit_sha = get_git_commit_sha(root)
+    generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    readme_text = "\n".join(
+        [
+            "========================================================================",
+            f"Report Paper Studio v{__version__} — 离线舞台交付总包 (USB-Ready Bundle)",
+            "========================================================================",
+            "",
+            f"讲稿标题: {title}",
+            f"源码路径: {rel_path}",
+            f"主仓基线: {commit_sha[:12]}",
+            f"打包时间: {generated_at}",
+            f"来源核验: {sources_audit['verified']}/{sources_audit['total']} 已核验 (待核 {sources_audit['pending']} / 错误 {sources_audit['errors']})",
+            f"漂移状态: {certificate['drift_status']}",
+            "",
+            "【离线快速启动指南】",
+            "1. 双击打开 presenter-offline.html —— 零依赖离线演讲台（方向键/Space 翻页，N 键讲者备注，T 键双计时器，P 键纸面模式）。",
+            "2. 双击打开 handout-print.html —— 含 STORM 编号尾注与证明边界的 A4 打印讲义（点击顶部按钮可直接打印/另存 PDF）。",
+            "3. 现场实机演示若断网/权限受阻，15 秒止损切入 offline-fallback/index.html 或 offline-fallback/flow-cards.html。",
+            "4. rehearsal-certificate.md 为三类现场演示版本化演练验收单（含 SHA-256 校验与 Issue #11 诚实签收清单）。",
+            "5. slides.marp.md 为 Marp 兼容演讲源码，manuscript.md 为完整 Markdown 成稿，provenance-audit.json 为来源审计快照。",
+            "",
+            "零外部 CDN · 零第三方依赖 · 断网环境下双击即可完整交付。",
+            "",
+        ]
+    )
+
+    provenance_json_text = json.dumps(sources_audit, ensure_ascii=False, indent=2) + "\n"
+
+    buf = io.BytesIO()
+    entries: list[str] = []
+
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        core_files: list[tuple[str, bytes]] = [
+            ("README-DELIVERY.txt", readme_text.encode("utf-8")),
+            ("manuscript.md", content.encode("utf-8")),
+            ("slides.marp.md", marp_bundle["markdown"].encode("utf-8")),
+            ("presenter-offline.html", presenter_html["html"].encode("utf-8")),
+            ("handout-print.html", handout_html["html"].encode("utf-8")),
+            ("rehearsal-certificate.md", certificate["markdown"].encode("utf-8")),
+            ("provenance-audit.json", provenance_json_text.encode("utf-8")),
+        ]
+        for arcname, payload_bytes in core_files:
+            zf.writestr(arcname, payload_bytes)
+            entries.append(arcname)
+
+        fallback_dir = root / "outputs" / "ai-history-lecture" / "offline-fallback"
+        if fallback_dir.is_dir():
+            for asset_path in sorted(fallback_dir.rglob("*")):
+                if not asset_path.is_file():
+                    continue
+                rel = asset_path.relative_to(fallback_dir).as_posix()
+                if any(part.startswith(".") for part in rel.split("/")):
+                    continue
+                if asset_path.suffix.lower() not in ZIP_FALLBACK_ALLOWED_EXTENSIONS:
+                    continue
+                arcname = f"offline-fallback/{rel}"
+                zf.writestr(arcname, asset_path.read_bytes())
+                entries.append(arcname)
+
+    zip_bytes = buf.getvalue()
+    return {
+        "format": "delivery-zip",
+        "filename": "report-paper-delivery-bundle.zip",
+        "manuscript_id": resolved_id,
+        "manuscript_path": rel_path,
+        "title": title,
+        "generated_at": generated_at,
+        "commit_sha": commit_sha,
+        "zip_bytes": zip_bytes,
+        "bytes": len(zip_bytes),
+        "file_count": len(entries),
+        "entries": entries,
     }

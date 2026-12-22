@@ -16,6 +16,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from report_paper import __version__
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WEB_DIR = REPO_ROOT / "web"
 INDEX_HTML = WEB_DIR / "index.html"
@@ -47,8 +49,8 @@ class TestV05FrontendContract(unittest.TestCase):
         )
 
     def test_sidebar_colophon_bumped_to_v050(self) -> None:
-        self.assertIn("v0.5.0", self.index_html)
-        self.assertIn("v0.5.0 · Local", self.index_html)
+        self.assertIn(f"v{__version__}", self.index_html)
+        self.assertIn(f"v{__version__} · Local", self.index_html)
 
     def test_app_js_passes_node_syntax_check(self) -> None:
         proc = subprocess.run(

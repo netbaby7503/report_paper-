@@ -179,3 +179,16 @@
 | **C-2 / P2** | `quality_scorer <-> audit_engine` 双向回环（`audit_engine.py:1104` 在 `run_full_audit()` 内懒导入 `quality_scorer.evaluate_quality`） | 抽离零内部依赖纯叶子模块 `src/report_paper/scoring_rules.py` 承载无状态 100 分 5 维度量规与 4 项不可抵消硬红线引擎（`score_audit_snapshots`）；`audit_engine.py` 与 `quality_scorer.py` 严格单向消费 `scoring_rules.py`，输出逐字段严格一致 | **RESOLVED**（`audit_engine` 对 `quality_scorer` 零引用） |
 
 - **永久性自动化守卫**：新增 [tests/test_architecture_axioms.py](../../tests/test_architecture_axioms.py) 对 `src/report_paper/` 全部 **`15` 个 Python 模块** 执行全作用域（含函数内/条件分支）AST 导入图扫描与确定性 DFS 环路检测，实测 **`15 modules, 0 cycles`**（零回环严格下三角有向无环图 DAG），并持续校验 `text_utils` 与 `scoring_rules` 保持零内部依赖叶子属性，纳入 `129/129` 全量单元测试持续防回退。
+
+---
+
+## 8. v0.6.0 模块化瘦身记录（C-3 观察项闭环 · Issue #18）
+
+针对第 3.2 节记录的 `C-3 / P2` 单文件内聚压力观察项（`audit_engine.py` 随迭代曾膨胀至 `2,193` 行），**Report Paper Studio v0.6.0** 完成定向模块化瘦身并新增纯标准库无环叶子组件：
+
+| 变更模块 | 职责与架构分层 | 实测变化 / 架构约束 |
+|---|---|---|
+| `src/report_paper/rehearsal_service.py`（新增，`1,094` 行） | 承接离线备用演练包巡检、实时环境漂移监控、演练汇总与 Markdown/JSON 演练验收单生成（`build_rehearsal_certificate`） | 单向依赖 `storage` / `roles_registry` 等下层模块，`audit_engine.py` 保留向后兼容重导出，体积由 **`2,193` 行缩减至 `1,553` 行**（净减 `640` 行，降幅 `29.2%`） |
+| `src/report_paper/manuscript_diff.py`（新增，`154` 行） | 纯标准库 `difflib` + `text_utils` 多版本讲稿结构与字数差异对比器（支持标准版 vs 重庆赛课版及任意变体） | 严格单向叶子层，对 `audit_engine` / `exporter` / `server` 零反向依赖 |
+
+- **全包 AST 守卫持续全绿**：`src/report_paper/` 演进至 **`17` 个模块**，经 [tests/test_architecture_axioms.py](../../tests/test_architecture_axioms.py) 全作用域 AST 导入图扫描持续保持 **`17 modules, 0 cycles`** 严格无环 DAG，并纳入 **`142/142`** 全量单元测试永久防回退。

@@ -11,7 +11,12 @@ from typing import Sequence
 from report_paper import __version__
 from report_paper.audit_engine import run_full_audit
 from report_paper.doctor import format_doctor_report, run_doctor
-from report_paper.exporter import export_offline_presenter_html, export_presenter_bundle
+from report_paper.exporter import (
+    export_delivery_zip,
+    export_handout_html,
+    export_offline_presenter_html,
+    export_presenter_bundle,
+)
 from report_paper.pipeline import generate_project
 from report_paper.pm_report import build_pm_report, format_pm_report
 from report_paper.server import create_server
@@ -116,6 +121,22 @@ def _cmd_pm_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _resolve_export_target(repo_root: Path, explicit_out: str | None, default_filename: str) -> Path:
+    if explicit_out is None:
+        return (
+            repo_root / "outputs" / "ai-history-lecture" / "exports" / default_filename
+        ).resolve()
+    candidate = Path(explicit_out)
+    return candidate.resolve() if candidate.is_absolute() else (repo_root / candidate).resolve()
+
+
+def _format_saved_rel(repo_root: Path, target: Path) -> str:
+    try:
+        return target.relative_to(repo_root.resolve()).as_posix()
+    except ValueError:
+        return str(target)
+
+
 def _cmd_export(args: argparse.Namespace) -> int:
     repo_root = detect_repo_root(args.repo_root)
     fmt = getattr(args, "format", "markdown")
@@ -126,25 +147,54 @@ def _cmd_export(args: argparse.Namespace) -> int:
                 manuscript_id=args.manuscript,
                 target_minutes=args.target_minutes,
             )
-            if args.out is None:
-                target = (
-                    repo_root
-                    / "outputs"
-                    / "ai-history-lecture"
-                    / "exports"
-                    / bundle["filename"]
-                ).resolve()
-            else:
-                candidate = Path(args.out)
-                target = candidate.resolve() if candidate.is_absolute() else (repo_root / candidate).resolve()
+            target = _resolve_export_target(repo_root, args.out, bundle["filename"])
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(bundle["html"], encoding="utf-8")
-            try:
-                saved_rel = target.relative_to(repo_root.resolve()).as_posix()
-            except ValueError:
-                saved_rel = str(target)
-            bundle["out_path"] = saved_rel
+            bundle["out_path"] = _format_saved_rel(repo_root, target)
             bundle["bytes_written"] = bundle["bytes"]
+        elif fmt == "handout":
+            bundle = export_handout_html(
+                repo_root,
+                manuscript_id=args.manuscript,
+            )
+            target = _resolve_export_target(repo_root, args.out, bundle["filename"])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(bundle["html"], encoding="utf-8")
+            summary = {
+                "status": "exported",
+                "format": bundle["format"],
+                "filename": bundle["filename"],
+                "manuscript_id": bundle["manuscript_id"],
+                "manuscript_path": bundle["manuscript_path"],
+                "out_path": _format_saved_rel(repo_root, target),
+                "bytes_written": bundle["bytes"],
+                "section_count": bundle["section_count"],
+                "citation_count": bundle["citation_count"],
+                "inline_ref_count": bundle["inline_ref_count"],
+            }
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+            return 0
+        elif fmt == "zip":
+            bundle = export_delivery_zip(
+                repo_root,
+                manuscript_id=args.manuscript,
+            )
+            target = _resolve_export_target(repo_root, args.out, bundle["filename"])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(bundle["zip_bytes"])
+            summary = {
+                "status": "exported",
+                "format": bundle["format"],
+                "filename": bundle["filename"],
+                "manuscript_id": bundle["manuscript_id"],
+                "manuscript_path": bundle["manuscript_path"],
+                "out_path": _format_saved_rel(repo_root, target),
+                "bytes_written": bundle["bytes"],
+                "file_count": bundle["file_count"],
+                "entries": bundle["entries"],
+            }
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+            return 0
         else:
             bundle = export_presenter_bundle(
                 repo_root,
@@ -228,7 +278,10 @@ def build_parser() -> argparse.ArgumentParser:
     gen_p.add_argument("--repo-root", default=None, help="仓库根目录路径（默认自动检测）")
     gen_p.set_defaults(func=_cmd_generate)
 
-    exp_p = subparsers.add_parser("export", help="导出离线单文件演讲与提词交付包（Marp Markdown 或零依赖 HTML）")
+    exp_p = subparsers.add_parser(
+        "export",
+        help="导出离线演讲交付包（Marp Markdown / 零依赖 HTML 演讲台 / 打印版讲义 / 完整 ZIP 总包）",
+    )
     exp_p.add_argument(
         "--manuscript",
         default=None,
@@ -236,9 +289,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     exp_p.add_argument(
         "--format",
-        choices=("markdown", "html"),
+        choices=("markdown", "html", "handout", "zip"),
         default="markdown",
-        help="导出格式（markdown 或 html，默认 markdown）",
+        help="导出格式（markdown / html / handout / zip，默认 markdown）",
     )
     exp_p.add_argument(
         "--out",

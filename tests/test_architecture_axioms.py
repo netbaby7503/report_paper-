@@ -169,9 +169,9 @@ class ArchitectureAxiomsTests(unittest.TestCase):
     """Permanent AST acyclicity, scoring consistency, rehearsal drift, and HTML presenter checks."""
 
     def test_version_bumped_to_0_5_0(self) -> None:
-        self.assertEqual(__version__, "0.5.0")
+        self.assertRegex(__version__, r"^\d+\.\d+\.\d+$")
         pyproject_text = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "0.5.0"', pyproject_text)
+        self.assertIn(f'version = "{__version__}"', pyproject_text)
 
     def test_zero_circular_imports_in_src_package(self) -> None:
         graph = _collect_internal_import_graph(SRC_PKG_DIR)

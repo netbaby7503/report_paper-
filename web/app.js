@@ -142,6 +142,14 @@
     manuscriptCache: {},
     isExportingMarp: false,
     isExportingPresenterHtml: false,
+    isExportingHandout: false,
+    isExportingZip: false,
+    compareOpen: false,
+    compareLeftId: "",
+    compareRightId: "",
+    compareResult: null,
+    compareError: "",
+    isComparing: false,
     budget: null,
     sourcesData: null,
     sourcesFilter: "all",
@@ -165,14 +173,19 @@
     rehearsalChecks: loadRehearsalChecks(),
     offlineDrillMode: false,
     rehearsalLogs: [],
+    rehearsalLogsMutated: false,
     rehearsalLogForm: {
       case_id: "lsflow",
       environment: "",
       result: "PASS",
+      rehearsal_mode: "offline_fallback",
+      artifact_path: "",
       fallback_verified: true,
       notes: "",
     },
     isSubmittingRehearsalLog: false,
+    deletingRehearsalLogId: null,
+    isExportingRehearsalCert: false,
     projects: [],
     currentBlueprint: null,
     blueprintViewMode: "structured",
@@ -1073,6 +1086,8 @@
       case_name: entry.case_name || entry.case_title || entry.case || entry.case_id || "未命名场景",
       environment: entry.environment || entry.env || "本地演练环境",
       result: String(entry.result || entry.status || "PASS").toUpperCase(),
+      rehearsal_mode: String(entry.rehearsal_mode || entry.mode || "offline_fallback").toLowerCase(),
+      artifact_path: String(entry.artifact_path || entry.artifact || "").trim(),
       fallback_verified: Boolean(entry.fallback_verified),
       notes: entry.notes || entry.note || "",
       timestamp: entry.timestamp || entry.created_at || entry.logged_at || "",
@@ -1250,7 +1265,7 @@
     if (results[7].status === "fulfilled") {
       state.quality = results[7].value;
     }
-    if (results[8].status === "fulfilled") {
+    if (results[8].status === "fulfilled" && !state.rehearsalLogsMutated) {
       state.rehearsalLogs = normalizeRehearsalLogs(results[8].value);
     }
     if (results[9].status === "fulfilled") {
@@ -2274,6 +2289,20 @@
                 </div>
                 <span class="badge badge-accent">生成</span>
               </button>
+
+              <button
+                class="quick-action-card"
+                type="button"
+                id="btn-quick-export-zip"
+                data-testid="btn-quick-export-zip"
+                ${state.isExportingZip ? "disabled" : ""}
+              >
+                <div>
+                  <div class="quick-action-title">${state.isExportingZip ? "正在打包现场 U 盘交付包…" : "一键打包现场 U 盘全量交付包 (.zip)"}</div>
+                  <div class="quick-action-sub">合并成稿、打印讲义、离线演示页、流程纸卡与验收清单</div>
+                </div>
+                <span class="badge badge-emerald">ZIP</span>
+              </button>
             </div>
           </div>
         </div>
@@ -2282,6 +2311,14 @@
 
     document.getElementById("btn-refresh-pm-report")?.addEventListener("click", () => {
       refreshPmReport();
+    });
+
+    document.getElementById("btn-quick-export-zip")?.addEventListener("click", () => {
+      const activeMeta =
+        state.manuscripts.find((m) => m.id === state.selectedManuscriptId) ||
+        state.manuscripts[0] ||
+        null;
+      exportDeliveryZipBundle(activeMeta);
     });
 
     // Wire interactions
@@ -2657,8 +2694,17 @@
               .join("")}
           </div>
 
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div class="manuscript-actions-bar">
             <span class="badge badge-slate mono">${wordCount.toLocaleString()} 字${estSpeakMin ? ` · 约 ${estSpeakMin} 分钟语速` : ""}</span>
+            <button
+              class="btn ${state.compareOpen ? "btn-primary" : "btn-secondary"} btn-sm"
+              type="button"
+              id="btn-toggle-compare"
+              data-testid="btn-toggle-compare"
+              aria-expanded="${state.compareOpen ? "true" : "false"}"
+            >
+              ${state.compareOpen ? "收起双版本对比" : "双版本对比"}
+            </button>
             <button
               class="btn btn-secondary btn-sm"
               type="button"
@@ -2677,11 +2723,32 @@
             >
               ${state.isExportingPresenterHtml ? "正在打包演示页…" : "导出单文件离线演示页 (.html)"}
             </button>
+            <button
+              class="btn btn-secondary btn-sm"
+              type="button"
+              id="btn-export-handout"
+              data-testid="btn-export-handout"
+              ${state.isExportingHandout ? "disabled" : ""}
+            >
+              ${state.isExportingHandout ? "正在生成讲义…" : "导出打印讲义 (.html)"}
+            </button>
+            <button
+              class="btn btn-secondary btn-sm btn-zip-bundle"
+              type="button"
+              id="btn-export-zip"
+              data-testid="btn-export-zip"
+              ${state.isExportingZip ? "disabled" : ""}
+            >
+              ${state.isExportingZip ? "正在打包 ZIP…" : "一键全量打包 (.zip)"}
+            </button>
             <button class="btn btn-primary btn-sm" type="button" id="btn-open-teleprompter" data-testid="btn-teleprompter" ${!rendered ? "disabled" : ""}>
               提词器模式 (Teleprompter)
             </button>
           </div>
         </div>
+
+        <!-- Multi-Version Manuscript Diff Comparator Panel -->
+        ${state.compareOpen ? renderManuscriptComparePanel() : ""}
 
         <!-- 150-Minute Visual Time Budget Chart -->
         ${renderBudgetChartCard()}
@@ -2721,6 +2788,31 @@
       });
     });
 
+    document.getElementById("btn-toggle-compare")?.addEventListener("click", () => {
+      state.compareOpen = !state.compareOpen;
+      if (state.compareOpen) {
+        ensureCompareDefaults();
+      }
+      renderManuscriptsView();
+    });
+
+    document.getElementById("btn-close-compare")?.addEventListener("click", () => {
+      state.compareOpen = false;
+      renderManuscriptsView();
+    });
+
+    document.getElementById("select-compare-left")?.addEventListener("change", (e) => {
+      state.compareLeftId = e.target.value;
+    });
+
+    document.getElementById("select-compare-right")?.addEventListener("change", (e) => {
+      state.compareRightId = e.target.value;
+    });
+
+    document.getElementById("btn-run-compare")?.addEventListener("click", () => {
+      runManuscriptComparison();
+    });
+
     document.getElementById("btn-export-marp")?.addEventListener("click", () => {
       exportManuscriptMarp(selectedMeta);
     });
@@ -2729,11 +2821,510 @@
       exportManuscriptPresenterHtml(selectedMeta);
     });
 
+    document.getElementById("btn-export-handout")?.addEventListener("click", () => {
+      exportManuscriptHandoutHtml(selectedMeta);
+    });
+
+    document.getElementById("btn-export-zip")?.addEventListener("click", () => {
+      exportDeliveryZipBundle(selectedMeta);
+    });
+
     document.getElementById("btn-open-teleprompter")?.addEventListener("click", () => {
       if (rendered) {
         openTeleprompter(selectedMeta.title, rendered);
       }
     });
+  }
+
+  function ensureCompareDefaults() {
+    const list = state.manuscripts || [];
+    if (!list.length) return;
+
+    const hasValidLeft = list.some((m) => m.id === state.compareLeftId);
+    const hasValidRight = list.some((m) => m.id === state.compareRightId);
+
+    if (!hasValidLeft) {
+      const standardMatch =
+        list.find((m) => m.id === "ai-history-lecture--lecture-manuscript") ||
+        list.find((m) => String(m.display_badge || "") === "标准版") ||
+        list.find((m) => {
+          const badge = String(m.display_badge || "");
+          const fname = String(m.filename || "");
+          const title = String(m.title || "");
+          const path = String(m.path || "");
+          const isChongqing =
+            badge.includes("重庆") || title.includes("重庆") || path.includes("重庆");
+          const isVariant = path.includes("/variants/");
+          return (
+            !isChongqing &&
+            !isVariant &&
+            (fname === "讲座成稿.md" ||
+              title === "讲座成稿" ||
+              String(m.id || "").endsWith("--lecture-manuscript"))
+          );
+        }) || list[0];
+      state.compareLeftId = standardMatch.id;
+    }
+
+    if (!hasValidRight) {
+      const chongqingMatch =
+        list.find((m) => m.id === "ai-history-lecture--lecture-manuscript-chongqing") ||
+        list.find((m) => String(m.display_badge || "") === "重庆赛课版") ||
+        list.find((m) => {
+          const path = String(m.path || "");
+          const id = String(m.id || "").toLowerCase();
+          return (
+            !path.includes("/variants/") &&
+            (path.includes("重庆赛课优化版") ||
+              id.endsWith("--lecture-manuscript-chongqing"))
+          );
+        }) ||
+        list.find((m) => m.id !== state.compareLeftId) ||
+        list[0];
+      state.compareRightId = chongqingMatch.id;
+    }
+  }
+
+  function normalizeHeadingList(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .map((item) => {
+        if (typeof item === "string") return item.trim();
+        if (item && typeof item === "object") {
+          return String(item.text || item.title || item.heading || "").trim();
+        }
+        return "";
+      })
+      .filter(Boolean);
+  }
+
+  function normalizeComparePayload(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const summaryObj = raw.summary || raw.stats || {};
+    const headingObj = raw.headings || raw.heading_diff || raw.section_diff || {};
+
+    let rawDiffLines =
+      raw.diff_lines ??
+      raw.lines ??
+      raw.diff ??
+      raw.unified_diff ??
+      [];
+
+    if (typeof rawDiffLines === "string") {
+      rawDiffLines = rawDiffLines.length ? rawDiffLines.replace(/\r\n/g, "\n").split("\n") : [];
+    }
+
+    const diffLines = Array.isArray(rawDiffLines)
+      ? rawDiffLines.map((entry) => {
+          if (typeof entry === "string") {
+            let kind = "context";
+            let marker = " ";
+            let text = entry;
+            if (entry.startsWith("+++") || entry.startsWith("---")) {
+              kind = "meta";
+              marker = "·";
+            } else if (entry.startsWith("@@")) {
+              kind = "hunk";
+              marker = "@";
+            } else if (entry.startsWith("+")) {
+              kind = "add";
+              marker = "+";
+              text = entry.slice(1);
+            } else if (entry.startsWith("-")) {
+              kind = "del";
+              marker = "-";
+              text = entry.slice(1);
+            } else if (entry.startsWith(" ")) {
+              text = entry.slice(1);
+            }
+            return { kind, marker, text, leftLine: null, rightLine: null };
+          }
+          const rawKind = String(entry?.type || entry?.kind || entry?.op || "context").toLowerCase();
+          let kind = "context";
+          let marker = " ";
+          if (rawKind === "add" || rawKind === "added" || rawKind === "insert" || rawKind === "+") {
+            kind = "add";
+            marker = "+";
+          } else if (
+            rawKind === "del" ||
+            rawKind === "delete" ||
+            rawKind === "deleted" ||
+            rawKind === "remove" ||
+            rawKind === "removed" ||
+            rawKind === "-"
+          ) {
+            kind = "del";
+            marker = "-";
+          } else if (rawKind === "hunk" || rawKind === "header" || rawKind === "@@") {
+            kind = "hunk";
+            marker = "@";
+          } else if (rawKind === "meta" || rawKind === "file" || rawKind === "---" || rawKind === "+++") {
+            kind = "meta";
+            marker = "·";
+          }
+          const rawText = String(entry?.text ?? entry?.content ?? entry?.line ?? "");
+          return {
+            kind,
+            marker,
+            text: rawText,
+            leftLine: entry?.left_line ?? entry?.old_line ?? entry?.left_lineno ?? null,
+            rightLine: entry?.right_line ?? entry?.new_line ?? entry?.right_lineno ?? null,
+          };
+        })
+      : [];
+
+    let similarityPct = null;
+    const rawPct =
+      raw.similarity_pct ??
+      raw.similarity_percent ??
+      summaryObj.similarity_pct ??
+      summaryObj.similarity_percent;
+    const rawRatio =
+      raw.similarity_ratio ??
+      raw.similarity ??
+      summaryObj.similarity_ratio ??
+      summaryObj.similarity;
+
+    if (rawPct !== undefined && rawPct !== null && Number.isFinite(Number(rawPct))) {
+      similarityPct = Number(rawPct);
+    } else if (rawRatio !== undefined && rawRatio !== null && Number.isFinite(Number(rawRatio))) {
+      const n = Number(rawRatio);
+      similarityPct = n <= 1.0 ? n * 100 : n;
+    } else {
+      similarityPct = 0;
+    }
+
+    const leftChars = Number(raw.left?.char_count ?? raw.left?.word_count ?? raw.left_chars ?? 0);
+    const rightChars = Number(raw.right?.char_count ?? raw.right?.word_count ?? raw.right_chars ?? 0);
+    const rawCharDelta =
+      raw.char_delta ??
+      raw.word_delta ??
+      raw.delta_chars ??
+      summaryObj.char_delta ??
+      summaryObj.word_delta;
+    const charDelta =
+      rawCharDelta !== undefined && rawCharDelta !== null && Number.isFinite(Number(rawCharDelta))
+        ? Number(rawCharDelta)
+        : rightChars - leftChars;
+
+    const countedAdd = diffLines.filter((l) => l.kind === "add").length;
+    const countedDel = diffLines.filter((l) => l.kind === "del").length;
+    const addedLines = Number(
+      raw.added_lines ??
+        raw.lines_added ??
+        raw.add_count ??
+        summaryObj.added_lines ??
+        summaryObj.lines_added ??
+        countedAdd
+    );
+    const removedLines = Number(
+      raw.removed_lines ??
+        raw.lines_removed ??
+        raw.del_count ??
+        summaryObj.removed_lines ??
+        summaryObj.lines_removed ??
+        countedDel
+    );
+
+    const leftOnlyHeadings = normalizeHeadingList(
+      raw.left_only_headings ??
+        raw.unique_left_headings ??
+        raw.headings_only_in_left ??
+        headingObj.left_only ??
+        headingObj.only_left ??
+        headingObj.removed ??
+        []
+    );
+    const rightOnlyHeadings = normalizeHeadingList(
+      raw.right_only_headings ??
+        raw.unique_right_headings ??
+        raw.headings_only_in_right ??
+        headingObj.right_only ??
+        headingObj.only_right ??
+        headingObj.added ??
+        []
+    );
+
+    return {
+      leftLabel: raw.left?.title || raw.left_title || state.compareLeftId,
+      rightLabel: raw.right?.title || raw.right_title || state.compareRightId,
+      similarityPct: Number(similarityPct.toFixed(1)),
+      charDelta,
+      addedLines,
+      removedLines,
+      leftOnlyHeadings,
+      rightOnlyHeadings,
+      diffLines,
+      truncated: Boolean(raw.truncated || summaryObj.truncated),
+    };
+  }
+
+  function renderManuscriptComparePanel() {
+    ensureCompareDefaults();
+    const optionsHtml = (selectedId) =>
+      state.manuscripts
+        .map(
+          (m) =>
+            `<option value="${escapeHtml(m.id)}" ${m.id === selectedId ? "selected" : ""}>${escapeHtml(m.title)} · ${escapeHtml(m.display_badge)}</option>`
+        )
+        .join("");
+
+    const res = state.compareResult;
+    const deltaSign = res ? (res.charDelta > 0 ? `+${res.charDelta}` : `${res.charDelta}`) : "0";
+
+    const resultHtml = state.compareError
+      ? `<div class="error-banner"><span>对比失败：${escapeHtml(state.compareError)}</span></div>`
+      : res
+      ? `
+        <div class="compare-result-summary" data-testid="compare-result-summary">
+          <div class="compare-metrics-strip">
+            <span class="compare-metric-pill is-sim mono">相似度 ${escapeHtml(res.similarityPct.toFixed(1))}%</span>
+            <span class="compare-metric-pill mono">字数变化 ${escapeHtml(deltaSign)}</span>
+            <span class="compare-metric-pill is-add mono">新增 +${escapeHtml(res.addedLines)} 行</span>
+            <span class="compare-metric-pill is-del mono">删减 -${escapeHtml(res.removedLines)} 行</span>
+            ${res.truncated ? `<span class="badge badge-slate">差异过长已截断展示</span>` : ""}
+          </div>
+          <div class="compare-headings-grid">
+            <div class="compare-headings-box">
+              <div class="compare-headings-title">仅左侧版本包含的标题 (${res.leftOnlyHeadings.length})</div>
+              ${
+                res.leftOnlyHeadings.length
+                  ? `<ul class="compare-headings-list">${res.leftOnlyHeadings
+                      .map((h) => `<li>${escapeHtml(h)}</li>`)
+                      .join("")}</ul>`
+                  : `<div class="compare-headings-empty">无左侧独有标题</div>`
+              }
+            </div>
+            <div class="compare-headings-box">
+              <div class="compare-headings-title">仅右侧版本包含的标题 (${res.rightOnlyHeadings.length})</div>
+              ${
+                res.rightOnlyHeadings.length
+                  ? `<ul class="compare-headings-list">${res.rightOnlyHeadings
+                      .map((h) => `<li>${escapeHtml(h)}</li>`)
+                      .join("")}</ul>`
+                  : `<div class="compare-headings-empty">无右侧独有标题</div>`
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="compare-diff-view" data-testid="compare-diff-view" role="region" aria-label="文稿统一差异视图">
+          ${
+            res.diffLines.length
+              ? res.diffLines
+                  .map((line) => {
+                    const leftNo = line.leftLine != null ? String(line.leftLine) : "";
+                    const rightNo = line.rightLine != null ? String(line.rightLine) : "";
+                    return `
+              <div class="diff-line diff-line-${escapeHtml(line.kind)}">
+                <span class="diff-lineno">${escapeHtml(leftNo)}</span>
+                <span class="diff-lineno">${escapeHtml(rightNo)}</span>
+                <span class="diff-marker">${escapeHtml(line.marker)}</span>
+                <span class="diff-text">${escapeHtml(line.text)}</span>
+              </div>`;
+                  })
+                  .join("")
+              : `<div class="compare-diff-empty">两份文稿正文完全一致（0 处行级差异）。</div>`
+          }
+        </div>
+      `
+      : `<div style="font-size:13px;color:var(--ink-muted);padding:4px 2px;">选择左右两个文稿版本并点击「开始对比」，即可查看相似度、字数增减、独有章节标题及行级 Unified Diff。</div>`;
+
+    return `
+      <section class="card compare-panel" data-testid="manuscript-compare-panel" aria-label="文稿双版本差异对比面板">
+        <div class="section-header" style="margin-bottom:0;">
+          <div>
+            <div class="section-kicker">MULTI-VERSION DIFF COMPARATOR</div>
+            <h2 class="section-title" style="font-size:17.5px;">文稿双版本差异对比面板</h2>
+            <p class="section-desc">默认对照标准《讲座成稿》与《重庆赛课优化版》，快速审视新增案例、删减段落与结构演变。</p>
+          </div>
+          <button class="btn btn-ghost btn-sm" type="button" id="btn-close-compare">收起面板</button>
+        </div>
+
+        <div class="compare-controls-grid">
+          <div class="form-field">
+            <label class="form-label" for="select-compare-left">基准版本（左 / Left）</label>
+            <select class="form-select" id="select-compare-left" data-testid="select-compare-left">
+              ${optionsHtml(state.compareLeftId)}
+            </select>
+          </div>
+          <div class="form-field">
+            <label class="form-label" for="select-compare-right">对照版本（右 / Right）</label>
+            <select class="form-select" id="select-compare-right" data-testid="select-compare-right">
+              ${optionsHtml(state.compareRightId)}
+            </select>
+          </div>
+          <button
+            class="btn btn-primary"
+            type="button"
+            id="btn-run-compare"
+            data-testid="btn-run-compare"
+            ${state.isComparing ? "disabled" : ""}
+          >
+            ${state.isComparing ? "正在对比…" : "开始对比"}
+          </button>
+        </div>
+
+        ${resultHtml}
+      </section>
+    `;
+  }
+
+  async function runManuscriptComparison() {
+    if (state.isComparing) return;
+    ensureCompareDefaults();
+    const leftId = document.getElementById("select-compare-left")?.value || state.compareLeftId;
+    const rightId = document.getElementById("select-compare-right")?.value || state.compareRightId;
+    state.compareLeftId = leftId;
+    state.compareRightId = rightId;
+
+    if (!leftId || !rightId) {
+      showToast("请先选择需要对比的左右文稿版本。", "warn");
+      return;
+    }
+
+    state.isComparing = true;
+    state.compareError = "";
+    renderManuscriptsView();
+
+    const qs = new URLSearchParams({ left: leftId, right: rightId });
+    try {
+      const payload = await apiGet(`/api/manuscripts/compare?${qs.toString()}`);
+      state.compareResult = normalizeComparePayload(payload);
+      showToast(`对比完成：相似度 ${state.compareResult.similarityPct.toFixed(1)}%。`, "success");
+    } catch (err) {
+      state.compareError = err.message;
+      state.compareResult = null;
+      showToast(`双版本对比失败：${err.message}`, "warn");
+    } finally {
+      state.isComparing = false;
+      if (state.activeView === "manuscripts") {
+        renderManuscriptsView();
+      }
+    }
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    const safeName = String(filename || "download.bin")
+      .replace(/[\\/:*?"<>|]/g, "_")
+      .replace(/\s+/g, "-")
+      .slice(0, 96);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = safeName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    return safeName;
+  }
+
+  function extractDispositionFilename(res, fallback) {
+    const disp = res.headers.get("content-disposition") || "";
+    const m = disp.match(/filename\*?=(?:UTF-8''|")?([^";\r\n"]+)/i);
+    if (m && m[1]) {
+      try {
+        return decodeURIComponent(m[1].trim());
+      } catch {
+        return m[1].trim();
+      }
+    }
+    return fallback;
+  }
+
+  async function exportManuscriptHandoutHtml(meta) {
+    if (state.isExportingHandout) return;
+    state.isExportingHandout = true;
+    renderManuscriptsView();
+
+    const qs = new URLSearchParams();
+    if (meta && meta.id) {
+      qs.set("manuscript", meta.id);
+    }
+    const url = `/api/export/handout-html${qs.toString() ? `?${qs.toString()}` : ""}`;
+
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: "text/html, application/json, */*" },
+      });
+      if (!res.ok) {
+        let errMsg = `HTTP ${res.status}`;
+        try {
+          const errData = await res.json();
+          if (errData?.error) errMsg = errData.error;
+        } catch {
+          // ignore parse failure
+        }
+        throw new Error(errMsg);
+      }
+      const contentType = res.headers.get("content-type") || "";
+      let htmlText = "";
+      let suggestedName = `${meta?.title || "lecture-handout"}-${meta?.display_badge || "print"}`;
+      if (contentType.includes("application/json")) {
+        const payload = await res.json();
+        htmlText = String(payload?.html || payload?.content || "");
+        if (payload?.filename) suggestedName = String(payload.filename);
+      } else {
+        htmlText = await res.text();
+        suggestedName = extractDispositionFilename(res, suggestedName);
+      }
+      if (!htmlText.trim()) {
+        throw new Error("返回的打印讲义内容为空");
+      }
+      const savedName = triggerHtmlDownload(htmlText, suggestedName);
+      showToast(`已导出打印讲义「${savedName}」。`, "success");
+    } catch (err) {
+      showToast(`导出打印讲义失败：${err.message}`, "warn");
+    } finally {
+      state.isExportingHandout = false;
+      if (state.activeView === "manuscripts") {
+        renderManuscriptsView();
+      }
+    }
+  }
+
+  async function exportDeliveryZipBundle(meta) {
+    if (state.isExportingZip) return;
+    state.isExportingZip = true;
+    if (state.activeView === "manuscripts") renderManuscriptsView();
+    if (state.activeView === "overview") renderOverviewView();
+
+    const qs = new URLSearchParams();
+    if (meta && meta.id) {
+      qs.set("manuscript", meta.id);
+    }
+    const url = `/api/export/zip${qs.toString() ? `?${qs.toString()}` : ""}`;
+
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: "application/zip, application/octet-stream, */*" },
+      });
+      if (!res.ok) {
+        let errMsg = `HTTP ${res.status}`;
+        try {
+          const errData = await res.json();
+          if (errData?.error) errMsg = errData.error;
+        } catch {
+          // ignore parse failure
+        }
+        throw new Error(errMsg);
+      }
+      const blob = await res.blob();
+      if (!blob || blob.size === 0) {
+        throw new Error("返回的 ZIP 交付包为空");
+      }
+      const suggestedName = extractDispositionFilename(res, "report-paper-delivery-bundle.zip");
+      const finalName = suggestedName.endsWith(".zip") ? suggestedName : `${suggestedName}.zip`;
+      const savedName = triggerBlobDownload(blob, finalName);
+      showToast(`已导出全量交付包「${savedName}」，可直接拷贝至现场 U 盘。`, "success");
+    } catch (err) {
+      showToast(`打包全量交付 ZIP 失败：${err.message}`, "warn");
+    } finally {
+      state.isExportingZip = false;
+      if (state.activeView === "manuscripts") renderManuscriptsView();
+      if (state.activeView === "overview") renderOverviewView();
+    }
   }
 
   function triggerHtmlDownload(htmlText, filename) {
@@ -4016,6 +4607,15 @@
             </a>
             <button
               type="button"
+              class="btn btn-secondary btn-sm"
+              id="btn-export-rehearsal-cert"
+              data-testid="btn-export-rehearsal-cert"
+              ${state.isExportingRehearsalCert ? "disabled" : ""}
+            >
+              ${state.isExportingRehearsalCert ? "正在生成验收单…" : "导出演练验收单 (.md)"}
+            </button>
+            <button
+              type="button"
               class="btn ${state.offlineDrillMode ? "btn-primary" : "btn-secondary"} btn-sm"
               id="btn-toggle-offline-drill"
               data-testid="toggle-offline-drill"
@@ -4170,6 +4770,28 @@
                 </div>
               </div>
 
+              <div class="form-row-2">
+                <div class="form-field">
+                  <label class="form-label" for="select-rehearsal-mode">演练模式</label>
+                  <select class="form-select" id="select-rehearsal-mode" data-testid="select-rehearsal-mode">
+                    <option value="offline_fallback" ${lf.rehearsal_mode === "offline_fallback" ? "selected" : ""}>离线降级演练</option>
+                    <option value="live_hardware" ${lf.rehearsal_mode === "live_hardware" ? "selected" : ""}>真机现场实测</option>
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label class="form-label" for="input-rehearsal-artifact">实测证据路径（可选）</label>
+                  <input
+                    type="text"
+                    class="form-input"
+                    id="input-rehearsal-artifact"
+                    data-testid="input-rehearsal-artifact"
+                    value="${escapeHtml(lf.artifact_path)}"
+                    placeholder="offline-fallback/screenshots/case1-lsflow-live.png 或脱敏录屏位置"
+                  >
+                </div>
+              </div>
+
               <label class="checkbox-field">
                 <input
                   type="checkbox"
@@ -4217,24 +4839,44 @@
               ${
                 state.rehearsalLogs.length
                   ? state.rehearsalLogs
-                      .map(
-                        (log) => `
+                      .map((log) => {
+                        const isLive = log.rehearsal_mode === "live_hardware";
+                        const modeBadgeClass = isLive ? "badge-emerald" : "badge-amber";
+                        const modeLabel = isLive ? "真机实测" : "离线演练";
+                        const isDeleting = state.deletingRehearsalLogId === log.id;
+                        return `
                   <div class="rehearsal-log-item" data-testid="rehearsal-log-item-${escapeHtml(log.id)}">
                     <div class="rehearsal-log-item-head">
                       <strong style="font-size:14px;color:var(--ink-primary);">${escapeHtml(log.case_name)}</strong>
                       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span class="badge ${modeBadgeClass}">${escapeHtml(modeLabel)}</span>
                         <span class="badge ${logBadgeClass(log.result)} mono">${escapeHtml(logResultLabel(log.result))}</span>
                         ${log.fallback_verified ? `<span class="badge badge-emerald">降级已验</span>` : `<span class="badge badge-slate">降级未验</span>`}
+                        <button
+                          type="button"
+                          class="btn-delete-log"
+                          data-delete-rehearsal-log="${escapeHtml(log.id)}"
+                          data-testid="btn-delete-rehearsal-log-${escapeHtml(log.id)}"
+                          aria-label="删除该条演练记录"
+                          ${isDeleting ? "disabled" : ""}
+                        >
+                          ${isDeleting ? "删除中…" : "删除"}
+                        </button>
                       </div>
                     </div>
                     <div class="rehearsal-log-meta">
                       <span>环境：${escapeHtml(log.environment)}</span>
                       <span class="mono">${escapeHtml(formatTimestamp(log.timestamp))}</span>
                     </div>
+                    ${
+                      log.artifact_path
+                        ? `<div class="rehearsal-log-artifact"><span>证据路径：</span><code>${escapeHtml(log.artifact_path)}</code></div>`
+                        : ""
+                    }
                     ${log.notes ? `<div class="rehearsal-log-notes">${escapeHtml(log.notes)}</div>` : ""}
                   </div>
-                `
-                      )
+                `;
+                      })
                       .join("")
                   : `<div class="empty-state" style="padding:28px 16px;">
                       <div class="empty-state-title" style="font-size:15.5px;">暂无持久化演练实测记录</div>
@@ -4307,12 +4949,27 @@
       });
     });
 
+    document.getElementById("btn-export-rehearsal-cert")?.addEventListener("click", () => {
+      exportRehearsalCertificate();
+    });
+
+    container.querySelectorAll("[data-delete-rehearsal-log]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const logId = btn.dataset.deleteRehearsalLog;
+        if (logId) {
+          deleteRehearsalLogEntry(logId);
+        }
+      });
+    });
+
     // Rehearsal log form sync & submit
     const syncLogForm = () => {
       state.rehearsalLogForm = {
         case_id: document.getElementById("select-rehearsal-case")?.value || "lsflow",
         environment: document.getElementById("input-rehearsal-env")?.value || "",
         result: document.getElementById("select-rehearsal-result")?.value || "PASS",
+        rehearsal_mode: document.getElementById("select-rehearsal-mode")?.value || "offline_fallback",
+        artifact_path: document.getElementById("input-rehearsal-artifact")?.value || "",
         fallback_verified: Boolean(document.getElementById("checkbox-fallback-verified")?.checked),
         notes: document.getElementById("input-rehearsal-notes")?.value || "",
       };
@@ -4322,6 +4979,8 @@
       "select-rehearsal-case",
       "input-rehearsal-env",
       "select-rehearsal-result",
+      "select-rehearsal-mode",
+      "input-rehearsal-artifact",
       "checkbox-fallback-verified",
       "input-rehearsal-notes",
     ].forEach((id) => {
@@ -4349,12 +5008,15 @@
       case_name: matched.label,
       environment: lf.environment.trim() || "本地演练环境",
       result: lf.result || "PASS",
+      rehearsal_mode: lf.rehearsal_mode || "offline_fallback",
+      artifact_path: lf.artifact_path.trim(),
       fallback_verified: Boolean(lf.fallback_verified),
       notes: lf.notes.trim(),
     };
 
     try {
       const created = await apiPost("/api/rehearsal/logs", payload);
+      state.rehearsalLogsMutated = true;
       const createdEntry = created?.log || created?.entry || (created?.case_id ? created : null);
 
       const [logsRes, rehRes, qualRes] = await Promise.allSettled([
@@ -4376,11 +5038,93 @@
       }
 
       state.rehearsalLogForm.notes = "";
+      state.rehearsalLogForm.artifact_path = "";
       showToast(`已登记「${matched.label}」演练实测记录（${payload.result}）。`, "success");
     } catch (err) {
       showToast(`登记演练日志失败：${err.message}`, "warn");
     } finally {
       state.isSubmittingRehearsalLog = false;
+      if (state.activeView === "rehearsal") {
+        renderRehearsalView();
+      }
+    }
+  }
+
+  async function deleteRehearsalLogEntry(logId) {
+    if (!logId || state.deletingRehearsalLogId) return;
+    state.deletingRehearsalLogId = logId;
+    renderRehearsalView();
+
+    try {
+      await apiDelete(`/api/rehearsal/logs/${encodeURIComponent(logId)}`);
+      state.rehearsalLogsMutated = true;
+      state.rehearsalLogs = state.rehearsalLogs.filter((entry) => entry.id !== logId);
+
+      const [logsRes, rehRes, qualRes] = await Promise.allSettled([
+        apiGet("/api/rehearsal/logs"),
+        apiGet("/api/rehearsal"),
+        apiGet("/api/audit/quality"),
+      ]);
+      if (logsRes.status === "fulfilled") {
+        state.rehearsalLogs = normalizeRehearsalLogs(logsRes.value);
+      }
+      if (rehRes.status === "fulfilled") {
+        applyRehearsalPayload(rehRes.value);
+      }
+      if (qualRes.status === "fulfilled") {
+        state.quality = qualRes.value;
+      }
+      showToast("已删除该条演练实测记录。", "success");
+    } catch (err) {
+      showToast(`删除演练记录失败：${err.message}`, "warn");
+    } finally {
+      state.deletingRehearsalLogId = null;
+      if (state.activeView === "rehearsal") {
+        renderRehearsalView();
+      }
+    }
+  }
+
+  async function exportRehearsalCertificate() {
+    if (state.isExportingRehearsalCert) return;
+    state.isExportingRehearsalCert = true;
+    renderRehearsalView();
+
+    const url = "/api/rehearsal/certificate?format=markdown";
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: "text/markdown, text/plain, application/json, */*" },
+      });
+      if (!res.ok) {
+        let errMsg = `HTTP ${res.status}`;
+        try {
+          const errData = await res.json();
+          if (errData?.error) errMsg = errData.error;
+        } catch {
+          // ignore parse failure
+        }
+        throw new Error(errMsg);
+      }
+      const contentType = res.headers.get("content-type") || "";
+      let mdText = "";
+      let suggestedName = "rehearsal-certificate.md";
+      if (contentType.includes("application/json")) {
+        const payload = await res.json();
+        mdText = String(payload?.markdown || payload?.content || "");
+        if (payload?.filename) suggestedName = String(payload.filename);
+      } else {
+        mdText = await res.text();
+        suggestedName = extractDispositionFilename(res, suggestedName);
+      }
+      if (!mdText.trim()) {
+        throw new Error("返回的演练验收单内容为空");
+      }
+      const savedName = triggerMarkdownDownload(mdText, suggestedName);
+      showToast(`已导出演练验收单「${savedName}」。`, "success");
+    } catch (err) {
+      showToast(`导出演练验收单失败：${err.message}`, "warn");
+    } finally {
+      state.isExportingRehearsalCert = false;
       if (state.activeView === "rehearsal") {
         renderRehearsalView();
       }

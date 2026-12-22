@@ -14,14 +14,19 @@ from report_paper import __version__
 from report_paper.audit_engine import (
     audit_budget,
     audit_code_baseline,
-    audit_rehearsal,
     audit_sources,
     build_overview,
     get_git_commit_sha,
     run_full_audit,
 )
 from report_paper.corpus_search import DEFAULT_SEARCH_LIMIT, search_internal_corpus
-from report_paper.exporter import build_presenter_bundle, export_offline_presenter_html
+from report_paper.exporter import (
+    build_presenter_bundle,
+    export_delivery_zip,
+    export_handout_html,
+    export_offline_presenter_html,
+)
+from report_paper.manuscript_diff import compare_manuscripts
 from report_paper.pipeline import (
     delete_project,
     export_project,
@@ -33,6 +38,7 @@ from report_paper.pipeline import (
 )
 from report_paper.pm_report import build_pm_report
 from report_paper.quality_scorer import evaluate_quality
+from report_paper.rehearsal_service import audit_rehearsal, build_rehearsal_certificate
 from report_paper.roles_registry import (
     discover_manuscripts,
     discover_roles,
@@ -41,6 +47,7 @@ from report_paper.roles_registry import (
 )
 from report_paper.storage import (
     append_rehearsal_log,
+    delete_rehearsal_log,
     estimate_speaking_time,
     load_rehearsal_logs,
     load_source_verifications,
@@ -92,6 +99,9 @@ FALLBACK_INDEX_HTML = """<!doctype html>
       <li><a href="/api/projects">/api/projects</a></li>
       <li><a href="/api/export/bundle">/api/export/bundle</a></li>
       <li><a href="/api/export/presenter-html">/api/export/presenter-html</a></li>
+      <li><a href="/api/export/handout-html">/api/export/handout-html</a></li>
+      <li><a href="/api/export/zip">/api/export/zip</a></li>
+      <li><a href="/api/rehearsal/certificate">/api/rehearsal/certificate</a></li>
     </ul>
   </main>
 </body>
@@ -312,6 +322,26 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         raw_path = parsed.path
 
+        if raw_path.startswith("/api/rehearsal/logs/"):
+            encoded_id = raw_path[len("/api/rehearsal/logs/") :]
+            log_id = unquote(encoded_id)
+            if not is_safe_identifier(log_id):
+                self._send_json({"error": "Invalid rehearsal log identifier"}, status=HTTPStatus.BAD_REQUEST)
+                return
+            try:
+                deleted, total_logs = delete_rehearsal_log(self.server.repo_root, log_id)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return
+            if not deleted:
+                self._send_json({"error": f"Rehearsal log not found: {log_id}"}, status=HTTPStatus.NOT_FOUND)
+                return
+            self._send_json(
+                {"status": "deleted", "id": log_id, "total_logs": total_logs},
+                status=HTTPStatus.OK,
+            )
+            return
+
         if raw_path.startswith("/api/projects/"):
             encoded_id = raw_path[len("/api/projects/") :]
             project_id = unquote(encoded_id)
@@ -356,6 +386,28 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
         if raw_path == "/api/manuscripts":
             self._send_json({"manuscripts": discover_manuscripts(root)})
+            return
+
+        if raw_path == "/api/manuscripts/compare":
+            left_param = (query.get("left") or [""])[0]
+            right_param = (query.get("right") or [""])[0]
+            left_id = unquote(left_param).strip()
+            right_id = unquote(right_param).strip()
+            if not is_safe_identifier(left_id) or not is_safe_identifier(right_id):
+                self._send_json(
+                    {"error": "Query parameters 'left' and 'right' must be valid manuscript identifiers"},
+                    status=HTTPStatus.BAD_REQUEST,
+                )
+                return
+            try:
+                diff_result = compare_manuscripts(root, left_id, right_id)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return
+            except FileNotFoundError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.NOT_FOUND)
+                return
+            self._send_json(diff_result)
             return
 
         if raw_path.startswith("/api/manuscripts/"):
@@ -433,6 +485,28 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         if raw_path == "/api/rehearsal/logs":
             logs = load_rehearsal_logs(root)
             self._send_json({"logs": logs, "total_logs": len(logs)})
+            return
+
+        if raw_path == "/api/rehearsal/certificate":
+            fmt = ((query.get("format") or ["markdown"])[0]).strip().lower()
+            if fmt not in {"markdown", "json"}:
+                self._send_json(
+                    {"error": "Query parameter 'format' must be 'markdown' or 'json'"},
+                    status=HTTPStatus.BAD_REQUEST,
+                )
+                return
+            cert = build_rehearsal_certificate(root)
+            if fmt == "json":
+                self._send_json(cert)
+                return
+            self._send_bytes(
+                cert["markdown"].encode("utf-8"),
+                "text/markdown; charset=utf-8",
+                extra_headers={
+                    "Content-Disposition": 'attachment; filename="rehearsal-certificate.md"',
+                    "Cache-Control": "no-store",
+                },
+            )
             return
 
         if raw_path == "/api/projects":
@@ -610,6 +684,78 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._send_bytes(
                 exported["html"].encode("utf-8"),
                 "text/html; charset=utf-8",
+                extra_headers={
+                    "Content-Disposition": f'attachment; filename="{exported["filename"]}"',
+                    "Cache-Control": "no-store",
+                },
+            )
+            return
+
+        if raw_path == "/api/export/handout-html":
+            manuscript_param = (query.get("manuscript") or [None])[0]
+            if manuscript_param is not None:
+                manuscript_param = unquote(manuscript_param).strip()
+                if not is_safe_identifier(manuscript_param):
+                    self._send_json(
+                        {"error": "Invalid manuscript identifier"},
+                        status=HTTPStatus.BAD_REQUEST,
+                    )
+                    return
+
+            fmt = ((query.get("format") or ["html"])[0]).strip().lower()
+            if fmt not in {"html", "json"}:
+                self._send_json(
+                    {"error": "Query parameter 'format' must be 'html' or 'json'"},
+                    status=HTTPStatus.BAD_REQUEST,
+                )
+                return
+
+            try:
+                exported = export_handout_html(root, manuscript_id=manuscript_param)
+            except FileNotFoundError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.NOT_FOUND)
+                return
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return
+
+            if fmt == "json":
+                self._send_json(exported)
+                return
+
+            self._send_bytes(
+                exported["html"].encode("utf-8"),
+                "text/html; charset=utf-8",
+                extra_headers={
+                    "Content-Disposition": f'attachment; filename="{exported["filename"]}"',
+                    "Cache-Control": "no-store",
+                },
+            )
+            return
+
+        if raw_path == "/api/export/zip":
+            manuscript_param = (query.get("manuscript") or [None])[0]
+            if manuscript_param is not None:
+                manuscript_param = unquote(manuscript_param).strip()
+                if not is_safe_identifier(manuscript_param):
+                    self._send_json(
+                        {"error": "Invalid manuscript identifier"},
+                        status=HTTPStatus.BAD_REQUEST,
+                    )
+                    return
+
+            try:
+                exported = export_delivery_zip(root, manuscript_id=manuscript_param)
+            except FileNotFoundError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.NOT_FOUND)
+                return
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return
+
+            self._send_bytes(
+                exported["zip_bytes"],
+                "application/zip",
                 extra_headers={
                     "Content-Disposition": f'attachment; filename="{exported["filename"]}"',
                     "Cache-Control": "no-store",
