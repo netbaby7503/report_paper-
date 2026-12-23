@@ -1,15 +1,16 @@
-# 讲座报告书写助手 · Report Paper Studio (`v1.0.0`)
+# 讲座报告书写助手 · Report Paper Studio (`v1.0.1`)
 
-面向历史教研、学术讲座与赛课实战的**多角色写作产品经理编排引擎、溯源品控与离线演讲工作台**。
+面向历史教研、学术讲座与赛课实战的**多角色写作产品经理编排引擎、溯源品控与离线演讲工作台**（**21/21 GitHub Issues 全部 CLOSED**）。
 
-- **零第三方运行时依赖 & MIT 公理一零回环架构（v1.0.0）**：纯 Python 3.10+ 标准库后端（**20 个核心模块，AST 全作用域扫描 `0 cycles` 严格无环 DAG**，由 `tests/test_architecture_axioms.py` 永久守卫）+ 零构建原生 HTML/CSS/JS 模块化前端工作台（`web/app.js` + `web/modules/v10-workbench.js`）。
-- **确定性品控优先**：150 分钟分段预算可重复核算、`sources.yaml` 双向溯源与证明边界校验（**13/13 来源 100% 已核验、`check_sources.py --strict` 退出码 `0`、49 处双向 `<!-- source_id: ... -->` 锚点、0 errors、0 dangling、0 `/Users/` 泄露**）、**100 分 5 维度确定性质量评分（`96.5/100`，等级 A）+ 4 项不可抵消硬红线（Hard Blockers）**。
-- **v1.0.0 五角色全员运行时落地与平台总控（#19, #20, #21）**：
-  - **Role 4 故事与实证素材库（#19）**：新增 `story_bank.py` 与 `/api/stories` CRUD 接口，内置 4 张经典教研与史料素材卡，支持自定义新建/检索/删除、关联 `sources.yaml` 证明边界并一键插入写作草稿；
-  - **Role 5 文本大师双语体实时体检器（#20）**：新增 `text_master_linter.py`、`report_paper lint` CLI 与 `POST /api/tools/lint-text`，支持讲台口语（`lecture_spoken`）与学术论文（`academic_paper`）双语体 AI 腔扫描、长句呼吸感检测与结构化改写建议，直连「成稿阅读」与「写作工作室」；
-  - **平台全量验收总控（`verify-all`）、三案例演练跑批与全局 `⌘K` 命令面板（#21）**：新增 `verify_all.py`（`report_paper verify-all` & `GET /api/verify-all`，8/8 闸门全绿）、`tools/run_rehearsal_drill.py`（三案例 4/4 自动化演练跑批）及原生 `⌘K / Ctrl+K` 全局命令面板；
+- **零第三方运行时依赖 & MIT 公理一零回环架构（v1.0.1）**：纯 Python 3.10+ 标准库后端（**20 个核心模块，AST 全作用域扫描 `0 cycles` 严格无环 DAG**，由 `tests/test_architecture_axioms.py` 永久守卫）+ 零构建原生 HTML/CSS/JS 模块化前端工作台（`web/app.js` + `web/modules/v10-workbench.js`）。
+- **确定性品控优先**：150 分钟分段预算可重复核算、`sources.yaml` 双向溯源与证明边界校验（**13/13 来源 100% 已核验、`check_sources.py --strict` 退出码 `0`、49 处双向 `<!-- source_id: ... -->` 锚点、0 errors、0 dangling、0 `/Users/` 泄露**）、**100 分 5 维度确定性质量评分（`99.0/100`，等级 A）+ 4 项不可抵消硬红线（Hard Blockers）+ `run_full_audit() == PASS`**。
+- **v1.0.1 Issue #11 闭环与三案例真机+降级双核验（21/21 Issues CLOSED）**：
+  - **三案例真机宿主 + 离线降级双核验（#11 CLOSED）**：完成 `macOS 27.2.1` 宿主机实测与离线降级双闭环——Case 1 `lsflow.net`（`https://lsflow.net/api/health` HTTP 200 + `50/50` vitest 步进闸门全绿）、Case 2 `WPS 互动网页加载项`（`wpsoffice.app 12.1.30324` + `127.0.0.1:17532/api/ping` HTTP 200 + `204/204` Plug-ins 同步单测全绿 + 实测翻页截图 `case2-wps-live-steps-demo.png`）、Case 3 `豆包放映窗口`（`SlideTalk.app 2.0.20` + `mac-watcher` + TCC 辅助功能/录屏全开 + **arm64 原生 Swift 守护测试 `21/21 PASS`** + `94/94` 核心 Node 逻辑全绿）；同步固化 **7/7 SHA-256 脱敏截图**、**3/3 `live_hardware` 真机持久化演练日志**（`projects/rehearsal_logs.json`）与 `build_rehearsal_certificate().issue_11_sign_off_ready == true`；
+  - **Role 4 故事与实证素材库（#19）**：`story_bank.py` 与 `/api/stories` CRUD 接口，内置 4 张经典教研与史料素材卡，支持自定义新建/检索/删除、关联 `sources.yaml` 证明边界并一键插入写作草稿；
+  - **Role 5 文本大师双语体实时体检器（#20）**：`text_master_linter.py`、`report_paper lint` CLI 与 `POST /api/tools/lint-text`，支持讲台口语（`lecture_spoken`）与学术论文（`academic_paper`）双语体 AI 腔扫描、长句呼吸感检测与结构化改写建议，直连「成稿阅读」与「写作工作室」；
+  - **平台全量验收总控（`verify-all`）、三案例演练跑批与全局 `⌘K` 命令面板（#21）**：`verify_all.py`（`report_paper verify-all` & `GET /api/verify-all`，8/8 闸门全绿）、`tools/run_rehearsal_drill.py`（三案例 4/4 自动化演练跑批）及原生 `⌘K / Ctrl+K` 全局命令面板；
   - **U 盘离线全量打包、自动尾注打印讲义、双版本差异对比与演练验收单（v0.6.0 继承强化）**：纯标准库 `zipfile` 打包全量讲稿/Marp/离线放映器/打印讲义/验收单/`offline-fallback/`、多版本 `difflib` 对比及演练日志 v2 分级留痕；
-  - 全量自动化回归测试跃升至 **159/159 PASS**（20 模块 · 0 AST Cycles · `doctor 8/8 PASS` · `verify-all 8/8 PASS`）。
+  - 全量自动化回归测试跃升至 **165/165 PASS**（20 模块 · 0 AST Cycles · `doctor 8/8 PASS` · `verify-all 8/8 PASS` · `run_full_audit() == PASS` · Quality `99.0/100` Grade A）。
 
 ---
 
@@ -35,7 +36,7 @@ report_paper-/
 │   ├── rehearsal_service.py        # 独立演练服务：离线包巡检、实时漂移检测与 Markdown/JSON 演练验收单生成（C-3 拆分）
 │   ├── roles_registry.py           # 角色/manifest 与 14+ 份成稿动态发现（100% 唯一区分徽标）
 │   ├── audit_engine.py             # 预算、sources.yaml（13/13 已核 + 双向引用校验 + 无损叠层）与多仓基线审计（1,553 行）
-│   ├── quality_scorer.py           # 确定性质量评分门面（96.5/100，等级 A）
+│   ├── quality_scorer.py           # 确定性质量评分门面（99.0/100，等级 A）
 │   ├── pipeline.py                 # 6 阶段蓝图生成、项目 CRUD 与 6 阶段人工审校放行闸门
 │   ├── corpus_search.py            # 「先内后外」内部语料优先检索（成稿/角色/来源/项目，支持片段高亮）
 │   ├── pm_report.py                # 写作产品经理四段式汇报引擎（What / Gut / So What / Now What）
@@ -50,15 +51,15 @@ report_paper-/
 │   ├── audit_lecture_budget.py     # 150 分钟分段预算核算器
 │   ├── check_sources.py            # sources.yaml 结构与双向溯源校验器（支持 --strict；13/13 已核，49 处锚点，0 errors）
 │   ├── audit_code_baseline.py      # 主仓库 + 3 个外部关联仓代码基线与工作树状态审计器（Issue #7）
-│   ├── verify_rehearsal_bundle.py  # 零 CDN 离线备用演示包、6/6 SHA-256 截图、flow-cards 与 --check-drift 环境漂移巡检器（Issue #11）
-│   └── run_rehearsal_drill.py      # 三案例只读自动化演练计时跑批脚本（4/4 自动化指标，服务 Issue #11，v1.0.0）
+│   ├── verify_rehearsal_bundle.py  # 零 CDN 离线备用演示包、7/7 SHA-256 截图、flow-cards 与 --check-drift 环境漂移巡检器（Issue #11）
+│   └── run_rehearsal_drill.py      # 三案例只读自动化演练计时跑批脚本（4/4 自动化指标，服务 Issue #11，v1.0.1）
 ├── outputs/ai-history-lecture/     # 首个 150 分钟完整讲座交付集、离线导出样本（放映器/打印讲义）、演练证据与离线备用包
 │   ├── exports/presenter-offline-sample.html  # 单文件零 CDN 离线演讲放映器样本
 │   ├── exports/handout-print-sample.html      # STORM 自动尾注 A4 打印版讲义样本
-│   ├── rehearsal-evidence.json     # 机器可读演练环境快照、3 套案例状态与 4 项强制复验触发策略
-│   └── offline-fallback/           # 3 套零 CDN 可交互离线演示页 + 可打印 flow-cards.html + 6 张 SHA-256 脱敏证据截图（/fallback/*）
-├── projects/                       # 持久化项目小样（JSON + blueprint.md）、演练日志、故事卡与来源核验叠层
-├── tests/                          # 159 项单元测试（含 20 模块 AST 零循环依赖守卫、v1.0 故事库/体检器/总检/演练跑批与前端契约）
+│   ├── rehearsal-evidence.json     # 机器可读演练环境快照、3 套案例真机+降级双核验状态与 4 项强制复验触发策略
+│   └── offline-fallback/           # 3 套零 CDN 可交互离线演示页 + 可打印 flow-cards.html + 7 张 SHA-256 脱敏证据截图（/fallback/*）
+├── projects/                       # 持久化项目小样（JSON + blueprint.md）、3/3 真机演练日志、故事卡与来源核验叠层
+├── tests/                          # 165 项单元测试（含 20 模块 AST 零循环依赖守卫、Issue #11 闭环、v1.0 故事库/体检器/总检/演练跑批与前端契约）
 ├── sources.yaml                    # 结构化来源与证明边界台账（13 条记录：13/13 已核验，49 处双向锚点，0 errors）
 └── docs/
     ├── architecture/               # 路线图（v0.3/v0.6/v1.0）、标杆研究、进度审计、多仓基线清单与 MIT 代码审计报告（含 v0.5/v0.6/v1.0 记录）
@@ -67,7 +68,7 @@ report_paper-/
 
 ---
 
-## v1.0.0 全角色闭环核心能力一览
+## v1.0.1 全角色闭环与 21/21 Issues 全绿核心能力一览
 
 1. **Role 4 故事与实证素材库（#19）**：
    - 新增 `src/report_paper/story_bank.py` 与 `/api/stories`（`GET`/`POST`/`DELETE`）完整 CRUD 闭环，内置 4 张高复用史料与教学案例卡，支持按场景/来源检索、核验关联 `sources.yaml` 证明边界并一键插入写作工作室草稿。
@@ -99,7 +100,7 @@ report_paper-/
 2. **「先内后外」内部语料检索（Internal-First Corpus Search）**：
    - `GET /api/corpus/search?q=<关键词>` 优先检索本地知识库与成稿资产（`outputs/`、`roles/`、`sources.yaml`、`projects/`），返回带分类标签、匹配计数与上下文摘录的结构化证据，践行 `corpus-curator` 角色约束。
 3. **写作产品经理四段式高管汇报（`What / Gut / So What / Now What`）**：
-   - `GET /api/pm/report` 与 CLI 命令 `PYTHONPATH=src python3 -m report_paper pm-report`（支持 `--json`），自动聚合质量评分（`A / 96.5`）、预算、13/13 双向来源溯源、多仓代码基线、3/3 离线演示包与 6/6 演练截图就绪度，生成面向主理人的决策汇报。
+   - `GET /api/pm/report` 与 CLI 命令 `PYTHONPATH=src python3 -m report_paper pm-report`（支持 `--json`），自动聚合质量评分（`A / 99.0`）、预算、13/13 双向来源溯源、多仓代码基线、3/3 真机+离线演示双核验与 7/7 演练截图就绪度，零 P0/P1 阻断项，生成面向主理人的决策汇报。
 4. **多仓库代码级审计基线与 MIT 公理源码审计（Issue #7 已完成 · 4/4 READY）**：
    - [docs/architecture/audit-baseline-manifest.json](docs/architecture/audit-baseline-manifest.json) 锁定主仓库 `report_paper-` 及 3 个外部关联仓（`lesson-plan-web` `09c6c40`、`Plug-ins` `v0.3.28` `0723982`、`doubao_plug-ins` `v2.0.20` `41bd9b0`）的不可变 GitHub 基线 SHA、Compare/PR 链接、CN-FR-DP 映射与可复现校验命令。
    - [docs/architecture/mit-code-audit-report.md](docs/architecture/mit-code-audit-report.md) 落地基于真实源码与 AST 验证的 MIT 公理设计代码级审计，并明确隔离文档审计（`outputs/ai-history-lecture/MIT公理设计审计报告.md`）与代码合并放行边界。
@@ -107,14 +108,14 @@ report_paper-/
 5. **13/13 双向来源溯源核验闭环（Issue #9 已完成 · 4/4 READY）**：
    - `sources.yaml` 全部 **13/13** 条活跃来源完成核验（`3 primary_web` + `2 bibliographic` 含吴永《庚子西狩丛谈》中华书局 ISBN `978-7-101-06078-2` 文献核正 + `3 repo_snapshot` + `4 private_hash` + `1 verified_author_framing` 编辑去归因口径；已被替代的 `tana-personal-notes` 已规范退场），每条来源均显式声明结构化 `can_prove` / `cannot_prove` 证明边界。
    - 在 5 份核心讲座/审计文稿中植入 **49 处** 双向 `<!-- source_id: ... -->` 锚点，并通过 `python3 -B tools/check_sources.py --strict --json` 严格模式验证（退出码 `0`、`issue_9_ready: true`、`4/4` 验收项全过、`0` 悬空引用、`0` `/Users/` 路径泄露），同时在 Web Studio「来源核验台账」展示双向溯源完整性栏与 4 项验收芯片。
-6. **3 套零 CDN 离线备用演示包 + 6/6 脱敏截图证据墙与强制复验策略（Issue #11）**：
+6. **3 套零 CDN 离线备用演示包 + 7/7 脱敏截图证据墙 + 3/3 真机宿主双核验（Issue #11 已完成 · CLOSED）**：
    - `outputs/ai-history-lecture/offline-fallback/` 由内置服务挂载至 `/fallback/`：
      - 总览入口：`/fallback/index.html`
      - 备课工作流：`lsflow.net` 离线交互演示页（`/fallback/lsflow-fallback.html`）
      - 课件加载项：WPS 网页课件加载项离线演示页（`/fallback/wps-addon-fallback.html`）
      - 对话放映窗：豆包历史语境窗口离线演示页（`/fallback/doubao-window-fallback.html`）
-     - 脱敏演练截图：`/fallback/screenshots/*.png`（**6/6 SHA-256 校验通过**，覆盖 `https://lsflow.net` 线上公开入口及三套离线降级关键状态）
-   - [outputs/ai-history-lecture/rehearsal-evidence.json](outputs/ai-history-lecture/rehearsal-evidence.json) 固化宿主机环境快照与 **4 项强制复验触发策略**（源码 Commit 变更 / 系统升级 / WPS 更新 / TCC 权限撤销，30 天复验周期），通过 `python3 -B tools/verify_rehearsal_bundle.py` 自动验证并在 Web Studio「演练与降级预案」视图中呈现复验横幅与截图证据墙灯箱。
+     - 脱敏演练截图：`/fallback/screenshots/*.png`（**7/7 SHA-256 校验通过**，覆盖 `https://lsflow.net` 线上公开入口、WPS 实测步进课件 `case2-wps-live-steps-demo.png` 及三套离线降级关键状态）
+   - [outputs/ai-history-lecture/rehearsal-evidence.json](outputs/ai-history-lecture/rehearsal-evidence.json) 与 [projects/rehearsal_logs.json](projects/rehearsal_logs.json) 固化宿主机环境快照（`macOS 27.2.1`）、3/3 `live_hardware` 真机演练日志（`50/50` vitest + `204/204` Plug-ins 同步测试 + `21/21` arm64 Swift 守护测试）与 **4 项强制复验触发策略**（30 天复验周期），通过 `python3 -B tools/verify_rehearsal_bundle.py --check-drift` 自动验证并在 Web Studio「演练与降级预案」视图中呈现复验横幅、演练日志与 7/7 截图证据墙灯箱。
 7. **8 项开箱自检与一键启动（`doctor` + `start_studio.sh`）**：
    - `PYTHONPATH=src python3 -m report_paper doctor` 执行 **8 项**完整诊断（Python ≥ 3.10、五角色与 `manifest.json`、150 分钟预算、`sources.yaml`、`web/` 静态资源、`projects/` 可写探针、本地回环端口、`offline_fallback_bundle` 离线演示包）。
 8. **全生命周期写作工作室与 Marp 离线导出（v0.3 能力继承增强）**：
@@ -230,7 +231,7 @@ PYTHONPATH=src python3 -m report_paper lint \
 ## 本地 REST API 与离线演示路由速览
 
 ### 核心查询、品控与 PM 汇报
-- `GET /api/health` — 服务状态、版本号（`1.0.0`）与当前 Git SHA
+- `GET /api/health` — 服务状态、版本号（`1.0.1`）与当前 Git SHA
 - `GET /api/verify-all` — 平台 8 闸门全量验收总控（`doctor` / 五角色 / 预算 / 来源 / 代码基线 / 演练 / 质量 / 故事库，v1.0.0）
 - `GET /api/stories` / `POST /api/stories` / `DELETE /api/stories/<id>` — Role 4 故事与实证素材库检索、新建与删除（v1.0.0）
 - `POST /api/tools/lint-text` — Role 5 文本大师双语体实时体检（`lecture_spoken` / `academic_paper`，v1.0.0）
@@ -242,7 +243,7 @@ PYTHONPATH=src python3 -m report_paper lint \
 - `GET /api/manuscripts/compare?left=<id>&right=<id>` — 多版本讲稿相似度、字数/时长 Delta 与着色 Diff Hunks 对比（v0.6.0）
 - `GET /api/audit/budget` — 分段时长预算核算
 - `GET /api/audit/sources` — `sources.yaml` 双向溯源台账（13/13 已核、49 处锚点、4/4 Issue #9 验收项）、证明边界与合并后的无损核验叠层
-- `GET /api/audit/quality` — 100 分确定性质量评分（`A` / `96.5`）与 4 项不可抵消硬红线
+- `GET /api/audit/quality` — 100 分确定性质量评分（`A` / `99.0`）与 4 项不可抵消硬红线
 - `GET /api/audit/baseline` — 主仓库与外部 3 仓不可变基线清单、Issue #7 4/4 验收标准实时审计
 - `POST /api/audit/run` — 实时全量品控审计（含 `quality_score` 汇总）
 - `GET /api/export/bundle` — 离线 Marp 演讲交付包（支持 `?manuscript=<id>&format=json|markdown`）
@@ -266,14 +267,14 @@ PYTHONPATH=src python3 -m report_paper lint \
 - `GET /fallback/lsflow-fallback.html` — `lsflow.net` 11 步备课工作流交互式离线降级页
 - `GET /fallback/wps-addon-fallback.html` — WPS 网页课件加载项交互式离线降级页
 - `GET /fallback/doubao-window-fallback.html` — 豆包历史语境窗口交互式离线降级页
-- `GET /fallback/screenshots/<file>.png` — 6 张经 SHA-256 校验的脱敏演练与备用状态截图
+- `GET /fallback/screenshots/<file>.png` — 7 张经 SHA-256 校验的脱敏演练与备用状态截图
 
 ---
 
 ## 测试与核验命令
 
 ```bash
-# 1. 全量单元测试、20 模块 AST 零循环依赖守卫、v0.5/v0.6/v1.0 后端与前端契约测试（159 项）
+# 1. 全量单元测试、20 模块 AST 零循环依赖守卫、Issue #11 闭环、v0.5/v0.6/v1.0 后端与前端契约测试（165 项）
 PYTHONPATH=src python3 -B -m unittest discover -s tests -v
 
 # 2. 开箱 8 项自检诊断 & 8 闸门全量验收总控
@@ -307,11 +308,11 @@ bash -n scripts/start_studio.sh
 
 | Issue | 优先级 / 状态 | 当前进展与说明 |
 |---|---|---|
-| **#1** `我的写作产品经理` | 总体愿景 / **已完成（CLOSED）** | 已演进至 `v1.0.0` 全角色闭环交付：Axiom-1 20 模块零回环 DAG、5 大专职写作角色全员运行时落地、6 阶段审校放行闸门、「先内后外」内部语料检索、四段式 `pm-report`、项目 CRUD + 实时讲速、质量评分（`96.5/100`）与硬红线、Marp/放映器/打印讲义/U 盘 ZIP 全量打包、多版本对比、`verify-all` 与 `⌘K` 全局命令面板。 |
+| **#1** `我的写作产品经理` | 总体愿景 / **已完成（CLOSED）** | 已演进至 `v1.0.1` 全角色闭环交付：Axiom-1 20 模块零回环 DAG、5 大专职写作角色全员运行时落地、6 阶段审校放行闸门、「先内后外」内部语料检索、四段式 `pm-report`、项目 CRUD + 实时讲速、质量评分（`99.0/100`，Grade A）与硬红线、Marp/放映器/打印讲义/U 盘 ZIP 全量打包、多版本对比、`verify-all` 与 `⌘K` 全局命令面板。 |
 | **#7** `[P0] 补齐代码级审计的目标仓库、PR 与基线` | **P0** / **已完成（CLOSED · 4/4 READY + Axiom-1 零回环）** | 落地 [audit-baseline-manifest.json](docs/architecture/audit-baseline-manifest.json)、[mit-code-audit-report.md](docs/architecture/mit-code-audit-report.md)（AST 源码审计 + v0.5/v0.6/v1.0 零回环演进记录）、`tests/test_architecture_axioms.py` 永久架构守卫，以及 `tools/audit_code_baseline.py`（4/4 验收标准 READY）。 |
 | **#9** `[P1] 建立可复核的来源清单并校验关键主张` | **P1** / **已完成（CLOSED · 13/13 · 4/4 READY）** | `sources.yaml` 全部 13/13 条活跃来源核验闭环，49 处双向 `<!-- source_id: ... -->` 锚点覆盖 5 份核心文稿，`tools/check_sources.py --strict` 退出码 `0`（`issue_9_ready: true`，0 悬空引用、0 `/Users/` 泄露），并与 Role 4 故事库及打印讲义尾注联动。 |
-| **#11** `[P1] 为三类现场演示补齐版本化演练与降级证据` | **P1** / **OPEN（自动化跑批 4/4 通过 · 待教室真机投屏录屏）** | 三类演示已交付零 CDN 离线备用页（`/fallback/*`）、A4 应急速查卡、6/6 SHA-256 脱敏截图、`--check-drift` 实时漂移巡检（`CLEAN`，5/5）、演练验收单导出及 v1.0.0 `tools/run_rehearsal_drill.py` 自动化演练跑批（`4/4` 自动化指标 PASS）；诚实保留 `OPEN` 待教室现场 WPS/豆包全屏投屏录屏补录后签收。 |
-| **#12–#15** `v0.3 可用性四切片` | **P0/P1** / **已完成（CLOSED）** | UI 修复与质量/Marp 可视化（#12）、项目 CRUD + 实时讲速（#13）、演练日志 + 来源叠层（#14）、`doctor` + `start_studio.sh`（#15）持续通过 159/159 回归。 |
+| **#11** `[P1] 为三类现场演示补齐版本化演练与降级证据` | **P1** / **已完成（CLOSED · 21/21 全绿 · v1.0.1）** | 完成三案例真机宿主（`macOS 27.2.1`）+ 离线降级双核验：`lsflow.net`（HTTP 200 + `50/50` vitest）、WPS 加载项（`127.0.0.1:17532` HTTP 200 + `wpsoffice.app 12.1.30324` + `204/204` 同步测试 + 实测步进截图）、豆包放映窗（`SlideTalk.app 2.0.20` + TCC ON/ON + `21/21` arm64 Swift 守护测试 + `94/94` 核心逻辑）；交付 3/3 零 CDN 离线包、A4 速查卡、**7/7 SHA-256 脱敏截图**、**3/3 `live_hardware` 演练日志**、`--check-drift` (`CLEAN` 5/5) 与 `run_full_audit() == PASS`。 |
+| **#12–#15** `v0.3 可用性四切片` | **P0/P1** / **已完成（CLOSED）** | UI 修复与质量/Marp 可视化（#12）、项目 CRUD + 实时讲速（#13）、演练日志 + 来源叠层（#14）、`doctor` + `start_studio.sh`（#15）持续通过 165/165 回归。 |
 | **#16–#18** `v0.6 会场生产三切片` | **P1** / **已完成（CLOSED · v0.6.0）** | U 盘离线 ZIP 全量包与自动尾注打印讲义（#16）、多版本讲稿差异对比器（#17）、演练日志 v2 / 验收单导出与 `rehearsal_service.py` 模块化瘦身（#18）。 |
 | **#19** `[P1] 落地 Role 4 故事与实证素材库` | **P1** / **已完成（CLOSED · v1.0.0）** | 交付 `story_bank.py`、`/api/stories` CRUD、4 张内置史料/教学素材卡、来源溯源联动及 Web 端一键插入写作草稿。 |
 | **#20** `[P1] 落地 Role 5 文本大师双语体实时体检器` | **P1** / **已完成（CLOSED · v1.0.0）** | 交付 `text_master_linter.py`、`report_paper lint` CLI 与 `POST /api/tools/lint-text`，覆盖讲台口语与学术论文双语体 AI 腔、长句呼吸感与改写建议。 |

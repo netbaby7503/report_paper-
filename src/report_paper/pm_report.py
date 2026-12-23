@@ -94,10 +94,17 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
         else 0
     )
 
+    issue_1_done = len(roles) >= 5 and len(manuscripts) >= 1 and len(projects) >= 1
     issue_7_done = (
         baseline.get("primary_baseline_status") == "PASS"
         and baseline.get("issue_7_ready") is True
     )
+    issue_11_done = (
+        len(rehearsal_cases) >= 3
+        and hardware_verified_cases >= len(rehearsal_cases)
+        and decks_ready >= decks_total
+    )
+    all_milestones_done = issue_1_done and issue_7_done and issue_9_done and issue_11_done
     criteria_passed = int(baseline.get("issue_7_criteria_passed") or (4 if issue_7_done else 0))
     criteria_total = int(baseline.get("issue_7_criteria_total") or 4)
     primary_short_sha = str(baseline.get("primary_commit_sha") or "unknown")[:7]
@@ -146,7 +153,7 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
             )
         ),
         (
-            f"离线应急与演练：离线备用演示页 {decks_ready}/{decks_total} 已就绪，"
+            f"离线应急与演练（Issue #11 已完成）：离线备用演示页 {decks_ready}/{decks_total} 已就绪，"
             f"已采集脱敏截图 {screenshots_count} 张，"
             + (
                 f"已启用强制重验触发规则（{reval_triggers_count} 项触发条件），"
@@ -154,7 +161,19 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
                 else "重验触发规则待启用，"
             )
             + f"已登记真机演练日志 {len(rehearsal_logs)} 条，"
-            f"真机+降级双核验 {hardware_verified_cases}/{len(rehearsal_cases)} 个场景。"
+            f"真机+降级双核验 {hardware_verified_cases}/{len(rehearsal_cases)} 全部通过。"
+            if issue_11_done
+            else (
+                f"离线应急与演练：离线备用演示页 {decks_ready}/{decks_total} 已就绪，"
+                f"已采集脱敏截图 {screenshots_count} 张，"
+                + (
+                    f"已启用强制重验触发规则（{reval_triggers_count} 项触发条件），"
+                    if reval_mandatory
+                    else "重验触发规则待启用，"
+                )
+                + f"已登记真机演练日志 {len(rehearsal_logs)} 条，"
+                f"真机+降级双核验 {hardware_verified_cases}/{len(rehearsal_cases)} 个场景。"
+            )
         ),
         baseline_what_bullet,
     ]
@@ -363,26 +382,56 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
         )
 
     # Ensure strictly prioritized Top 3 actionable items
-    fallback_actions = [
-        {
-            "priority": "P2",
-            "issue": "#1",
-            "action": "使用「先内后外」内部语料检索复核关键案例原话，确认未混入未经核实的网文表述。",
-            "owner": "本体知识库整理师",
-        },
-        {
-            "priority": "P2",
-            "issue": "#11",
-            "action": "开讲前 24 小时打开离线应急总控台 (/fallback/index.html) 完成 3 场景断网演练冒烟。",
-            "owner": "周老师 / 演练保障",
-        },
-        {
-            "priority": "P2",
-            "issue": "#7",
-            "action": "导出离线单文件 Marp 演讲与提词包并同步至演讲主/备双机。",
-            "owner": "写作产品经理",
-        },
-    ]
+    if all_milestones_done and not quality_blocked:
+        max_validity_days = (
+            int(reval_policy.get("max_validity_days") or 30)
+            if isinstance(reval_policy, dict)
+            else 30
+        )
+        fallback_actions = [
+            {
+                "priority": "P2",
+                "issue": "maintenance",
+                "action": (
+                    f"全部里程碑（#1/#7/#9/#11）已闭环：按 {max_validity_days} 天有效期周期与开讲前 24 小时节奏，"
+                    "运行 verify_rehearsal_bundle.py --check-drift 与 run_rehearsal_drill.py 执行会前复演巡检。"
+                ),
+                "owner": "周老师 / 演练保障",
+            },
+            {
+                "priority": "P2",
+                "issue": "maintenance",
+                "action": "开讲前 24 小时打开离线应急总控台 (/fallback/index.html) 与流程纸卡，抽检主/备双机离线交付包。",
+                "owner": "写作产品经理",
+            },
+            {
+                "priority": "P2",
+                "issue": "maintenance",
+                "action": "持续维护来源台账与外部仓库基线，若源码 SHA、系统/WPS 版本或权限变更，立即触发强制重验。",
+                "owner": "工程基线与溯源审计",
+            },
+        ]
+    else:
+        fallback_actions = [
+            {
+                "priority": "P2",
+                "issue": "#1",
+                "action": "使用「先内后外」内部语料检索复核关键案例原话，确认未混入未经核实的网文表述。",
+                "owner": "本体知识库整理师",
+            },
+            {
+                "priority": "P2",
+                "issue": "#11",
+                "action": "开讲前 24 小时打开离线应急总控台 (/fallback/index.html) 完成 3 场景断网演练冒烟。",
+                "owner": "周老师 / 演练保障",
+            },
+            {
+                "priority": "P2",
+                "issue": "#7",
+                "action": "导出离线单文件 Marp 演讲与提词包并同步至演讲主/备双机。",
+                "owner": "写作产品经理",
+            },
+        ]
     for item in fallback_actions:
         if len(actions) >= 3:
             break
@@ -422,6 +471,7 @@ def build_pm_report(repo_root: Path) -> dict[str, Any]:
             "rehearsal_logs_count": len(rehearsal_logs),
             "hardware_verified_cases": hardware_verified_cases,
             "rehearsal_cases_total": len(rehearsal_cases),
+            "issue_11_ready": issue_11_done,
             "code_baseline_status": baseline["status"],
             "code_baseline_overall_status": baseline.get("overall_status", baseline["status"]),
             "code_baseline_available": baseline["available"],

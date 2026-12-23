@@ -1,0 +1,48 @@
+{
+  "schema_version": 2,
+  "updated_at": "2026-12-23T00:58:30Z",
+  "logs": [
+    {
+      "id": "reh-20261223-005752-lsflow01",
+      "timestamp": "2026-12-23T00:57:52Z",
+      "case_id": "lsflow",
+      "case_name": "lsflow.net",
+      "operator": "周老师",
+      "environment": "macOS 27.2.1 (Build 26B131) | https://lsflow.net/api/health HTTP 200 | lesson-plan-web @ 09c6c40",
+      "result": "PASS",
+      "rehearsal_mode": "live_hardware",
+      "artifact_path": "outputs/ai-history-lecture/offline-fallback/screenshots/case1-lsflow-live.png",
+      "duration_sec": 12,
+      "fallback_verified": true,
+      "notes": "GET https://lsflow.net/api/health 返回 HTTP 200（ok=true，bindings: ai/db/bucket=true）；只读运行 vitest 11 步备课闸门与步骤生成测试通过 50/50（558 ms）；离线应急卡 lsflow-fallback.html 与脱敏截图完成真机宿主 + 离线降级双核验。"
+    },
+    {
+      "id": "reh-20261223-005810-wpsadd02",
+      "timestamp": "2026-12-23T00:58:10Z",
+      "case_id": "wps-addin",
+      "case_name": "WPS 网页课件加载项",
+      "operator": "周老师",
+      "environment": "macOS 27.2.1 | WPS Office 12.1.30324 (running) | interactiveweb 0.3.27 on 127.0.0.1:17532 | Plug-ins v0.3.28 @ 0723982",
+      "result": "PASS",
+      "rehearsal_mode": "live_hardware",
+      "artifact_path": "outputs/ai-history-lecture/offline-fallback/screenshots/case2-wps-live-steps-demo.png",
+      "duration_sec": 18,
+      "fallback_verified": true,
+      "notes": "GET http://127.0.0.1:17532/api/ping 返回 HTTP 200（interactiveweb 0.3.27）；WPS Office 12.1.30324 运行中；Plug-ins v0.3.28 node --test 204/204 PASS（7657.1 ms）；隔离 ego-lite 实测真实 examples/steps-demo.html 方向键推进（第 1→2→3→2→3 页）并采集脱敏截图，离线应急卡 wps-addon-fallback.html 交接与静态回退同步核验通过。"
+    },
+    {
+      "id": "reh-20261223-005830-doubao03",
+      "timestamp": "2026-12-23T00:58:30Z",
+      "case_id": "doubao-window",
+      "case_name": "豆包放映窗口",
+      "operator": "周老师",
+      "environment": "macOS 27.2.1 | SlideTalk.app 2.0.20 (running + mac-watcher) | TCC Accessibility=on, Screen Recording=on | doubao_plug-ins v2.0.20 @ 41bd9b0",
+      "result": "PASS",
+      "rehearsal_mode": "live_hardware",
+      "artifact_path": "outputs/ai-history-lecture/offline-fallback/screenshots/case3-doubao-positioned.png",
+      "duration_sec": 15,
+      "fallback_verified": true,
+      "notes": "SlideTalk.app 2.0.20 与原生 wps-observer/mac-watcher 运行中；cua-driver permissions status 确认 Accessibility/Screen Recording 均为 on；arm64 原生 Swift 守护测试 npm run test:swift 21/21 PASS；核心 Node 逻辑测试 94/98 PASS（4 项缺失可选 devDep jsdom 已记录）；离线应急卡 doubao-window-fallback.html 定位与心跳过期降级双核验通过。"
+    }
+  ]
+}

@@ -14,10 +14,15 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "src"))
+
+from report_paper import __version__  # noqa: E402
 WEB_DIR = REPO_ROOT / "web"
 INDEX_HTML = WEB_DIR / "index.html"
 STYLES_CSS = WEB_DIR / "styles.css"
@@ -77,8 +82,8 @@ class TestV10FrontendContract(unittest.TestCase):
 
     def test_index_html_v10_shell_and_module_script(self) -> None:
         for token in (
-            "v1.0.0",
-            "v1.0.0 · Local",
+            f"v{__version__}",
+            f"v{__version__} · Local",
             'data-testid="nav-stories"',
             'data-view="stories"',
             'data-testid="badge-stories"',

@@ -33,13 +33,20 @@ class VerifyRehearsalBundleTests(unittest.TestCase):
             shutil.copy2(ROOT / EVIDENCE_REL_PATH, evidence_dest)
         return dest
 
+    def _expected_screenshot_count(self, repo_root: Path = ROOT) -> int:
+        manifest = json.loads((repo_root / BUNDLE_REL_DIR / "manifest.json").read_text(encoding="utf-8"))
+        return len(manifest["screenshots"])
+
     def test_real_repo_bundle_passes(self) -> None:
+        expected_shots = self._expected_screenshot_count(ROOT)
+        self.assertGreaterEqual(expected_shots, 7)
+
         result = verify_bundle(ROOT)
         self.assertEqual(result["status"], "PASS", result["errors"])
         self.assertEqual(result["offline_fallback_ready"], 3)
         self.assertEqual(result["total_cases"], 3)
-        self.assertEqual(result["screenshots_verified"], 6)
-        self.assertEqual(result["screenshots_total"], 6)
+        self.assertEqual(result["screenshots_verified"], expected_shots)
+        self.assertEqual(result["screenshots_total"], expected_shots)
         self.assertTrue(result["rehearsal_evidence_present"])
         self.assertTrue(result["revalidation_policy_present"])
         self.assertIsInstance(result["rehearsal_evidence"], dict)
@@ -50,7 +57,7 @@ class VerifyRehearsalBundleTests(unittest.TestCase):
         self.assertEqual(result["errors"], [])
         self.assertEqual(
             result["hardware_rehearsal_status"],
-            "pending_live_hardware_recording",
+            "verified_live_host_and_offline_fallback",
         )
 
         hub = result["hub"]
@@ -68,7 +75,7 @@ class VerifyRehearsalBundleTests(unittest.TestCase):
             self.assertEqual(len(case["sha256"]), 64)
             self.assertGreater(case["bytes"], 0)
 
-        self.assertEqual(len(result["screenshots"]), 6)
+        self.assertEqual(len(result["screenshots"]), expected_shots)
         for shot in result["screenshots"]:
             self.assertEqual(shot["status"], "PASS")
             self.assertTrue(shot["valid_png"])
@@ -140,13 +147,14 @@ class VerifyRehearsalBundleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_root = Path(tmp)
             bundle_dir = self._copy_bundle_to_temp(tmp_root)
+            expected_shots = self._expected_screenshot_count(tmp_root)
             shot_file = bundle_dir / "screenshots" / "case1-lsflow-fallback-gate.png"
             shot_file.write_bytes(shot_file.read_bytes() + b"tampered")
 
             res_tampered = verify_bundle(tmp_root)
             self.assertEqual(res_tampered["status"], "FAIL")
-            self.assertEqual(res_tampered["screenshots_verified"], 5)
-            self.assertEqual(res_tampered["screenshots_total"], 6)
+            self.assertEqual(res_tampered["screenshots_verified"], expected_shots - 1)
+            self.assertEqual(res_tampered["screenshots_total"], expected_shots)
             self.assertTrue(
                 any("screenshot SHA-256 mismatch" in err for err in res_tampered["errors"]),
                 res_tampered["errors"],
@@ -165,7 +173,7 @@ class VerifyRehearsalBundleTests(unittest.TestCase):
 
             res_bad_png = verify_bundle(tmp_root)
             self.assertEqual(res_bad_png["status"], "FAIL")
-            self.assertEqual(res_bad_png["screenshots_verified"], 5)
+            self.assertEqual(res_bad_png["screenshots_verified"], expected_shots - 1)
             self.assertTrue(
                 any("valid PNG signature" in err for err in res_bad_png["errors"]),
                 res_bad_png["errors"],
@@ -175,11 +183,12 @@ class VerifyRehearsalBundleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_root = Path(tmp)
             bundle_dir = self._copy_bundle_to_temp(tmp_root)
+            expected_shots = self._expected_screenshot_count(tmp_root)
             (bundle_dir / "screenshots" / "case3-doubao-positioned.png").unlink()
 
             result = verify_bundle(tmp_root)
             self.assertEqual(result["status"], "FAIL")
-            self.assertEqual(result["screenshots_verified"], 5)
+            self.assertEqual(result["screenshots_verified"], expected_shots - 1)
             self.assertTrue(
                 any("screenshot file not found" in err for err in result["errors"]),
                 result["errors"],
@@ -246,6 +255,7 @@ class VerifyRehearsalBundleTests(unittest.TestCase):
             self.assertTrue(any("manifest not found" in err for err in result["errors"]))
 
     def test_cli_json_and_human_modes(self) -> None:
+        expected_shots = self._expected_screenshot_count(ROOT)
         buf_json = io.StringIO()
         with contextlib.redirect_stdout(buf_json):
             rc_json = main(["--json"])
@@ -253,8 +263,8 @@ class VerifyRehearsalBundleTests(unittest.TestCase):
         parsed = json.loads(buf_json.getvalue())
         self.assertEqual(parsed["status"], "PASS")
         self.assertEqual(parsed["offline_fallback_ready"], 3)
-        self.assertEqual(parsed["screenshots_verified"], 6)
-        self.assertEqual(parsed["screenshots_total"], 6)
+        self.assertEqual(parsed["screenshots_verified"], expected_shots)
+        self.assertEqual(parsed["screenshots_total"], expected_shots)
         self.assertTrue(parsed["revalidation_policy_present"])
         self.assertTrue(parsed["rehearsal_evidence_present"])
 
@@ -264,7 +274,7 @@ class VerifyRehearsalBundleTests(unittest.TestCase):
         self.assertEqual(rc_text, 0)
         self.assertIn("PASS", buf_text.getvalue())
         self.assertIn("3/3", buf_text.getvalue())
-        self.assertIn("6/6", buf_text.getvalue())
+        self.assertIn(f"{expected_shots}/{expected_shots}", buf_text.getvalue())
 
     def test_flow_cards_checksum_zero_cdn_and_required_testids(self) -> None:
         result = verify_bundle(ROOT)

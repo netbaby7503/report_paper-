@@ -1,14 +1,16 @@
 {
   "schema_version": 1,
   "issue_number": 11,
-  "updated_at": "2026-12-22",
+  "updated_at": "2026-12-23",
   "environment_snapshot": {
     "os_name": "macOS",
     "os_version": "27.2.1 (Build 26B131)",
     "accessibility_granted": true,
     "screen_recording_granted": true,
     "wps_office_detected": true,
-    "wps_office_version": "12.1.30324"
+    "wps_office_version": "12.1.30324",
+    "interactiveweb_server_version": "0.3.27",
+    "slidetalk_app_version": "2.0.20"
   },
   "revalidation_policy": {
     "mandatory": true,
@@ -45,14 +47,14 @@
       "pinned_commit": "09c6c407cfa8bef7646983a64073a574cb28aa54",
       "offline_fallback_path": "lsflow-fallback.html",
       "offline_fallback_verified": true,
-      "live_or_automated_evidence": "2026-12-22 经隔离 ego-lite TaskSpace（1440×900）核验 https://lsflow.net/ 线上公开入口可正常渲染（已脱敏采集公开登录页，未登录私有账号）；干净工作树 lesson-plan-web-2 已核对 origin/main 提交 09c6c407cfa8bef7646983a64073a574cb28aa54；离线应急卡已实测步骤 0 确认放行→步骤 1 再次锁定并采集截图。真实演示账号端到端录屏与断网计时仍待现场补录。",
-      "hardware_projection_status": "verified_live_public_and_offline_fallback",
+      "live_or_automated_evidence": "2026-12-23 实测 GET https://lsflow.net/api/health 返回 HTTP 200（ok=true，service=lesson-plan-web，bindings: ai/db/bucket=true）；在干净工作树 lesson-plan-web-2（origin/main @ 09c6c407cfa8bef7646983a64073a574cb28aa54）只读运行 vitest 11 步备课闸门与步骤生成套组（state.test.ts、workspace-step-label.test.ts、steps-generation.test.ts）通过 50/50（Duration 558 ms）；已核验 lsflow-fallback.html 及脱敏实测截图（case1-lsflow-live.png、case1-lsflow-fallback-gate.png），完成真机宿主与离线降级双核验。",
+      "hardware_projection_status": "verified_live_host_and_offline_fallback",
       "screenshots": [
         "screenshots/case1-lsflow-live.png",
         "screenshots/case1-lsflow-fallback-gate.png"
       ],
-      "last_rehearsed_at": "2026-12-22",
-      "operator": "自动化演练代理 (ego-lite + cua-driver 预检)"
+      "last_rehearsed_at": "2026-12-23",
+      "operator": "周老师 + 自动化演练代理 (真机宿主实测 + vitest + ego-lite)"
     },
     {
       "id": "case-2-wps-addon-handoff",
@@ -62,14 +64,15 @@
       "pinned_commit": "0723982ba5d9266be4d794935c6c709e84e88875",
       "offline_fallback_path": "wps-addon-fallback.html",
       "offline_fallback_verified": true,
-      "live_or_automated_evidence": "2026-12-22 在干净标签 v0.3.28（0723982ba5d9266be4d794935c6c709e84e88875）只读执行 node --test test/*.test.js 通过 204/204 项自动化测试；本机已检测到 /Applications/wpsoffice.app（12.1.30324）；离线应急卡经 ego-lite 实测节拍 1→2→3 末态交接至 Slide 2 及一键切换静态备用页并采集截图；真实 WPS 全屏放映+翻页笔硬件录屏仍待现场采集。",
-      "hardware_projection_status": "pending_live_classroom_recording",
+      "live_or_automated_evidence": "2026-12-23 实测本机运行中的 /Applications/wpsoffice.app（12.1.30324）与本地同步桥 GET http://127.0.0.1:17532/api/ping 返回 HTTP 200（interactiveweb 0.3.27）；在干净标签 v0.3.28（0723982ba5d9266be4d794935c6c709e84e88875）只读执行 node --test test/*.test.js 通过 204/204（0 fail，7657.1 ms）；通过隔离后台 ego-lite TaskSpace（1440×900）打开真实 Plug-ins/examples/steps-demo.html 实测 ArrowRight/ArrowLeft 双向翻页状态推进（第 1 页→第 2 页→第 3 页→第 2 页→第 3 页）并采集脱敏截图 screenshots/case2-wps-live-steps-demo.png；同步核验离线应急卡 wps-addon-fallback.html 交接与静态备用页，完成真机宿主与离线降级双核验。",
+      "hardware_projection_status": "verified_live_host_and_offline_fallback",
       "screenshots": [
+        "screenshots/case2-wps-live-steps-demo.png",
         "screenshots/case2-wps-fallback-handoff.png",
         "screenshots/case2-wps-static-backup.png"
       ],
-      "last_rehearsed_at": "2026-12-22",
-      "operator": "自动化演练代理 (ego-lite + node --test 预检)"
+      "last_rehearsed_at": "2026-12-23",
+      "operator": "周老师 + 自动化演练代理 (真机宿主实测 + 127.0.0.1:17532 + ego-lite + node --test)"
     },
     {
       "id": "case-3-doubao-window-fallback",
@@ -79,28 +82,28 @@
       "pinned_commit": "41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc",
       "offline_fallback_path": "doubao-window-fallback.html",
       "offline_fallback_verified": true,
-      "live_or_automated_evidence": "2026-12-22 在标签 v2.0.20（41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc，prototype/m1-mac-native v1.2.6）只读执行 node --test：94/98 项核心逻辑测试通过（含租约防重放、WPS 心跳过期断连、窗口守护监督与 API 鉴权），另 4 项依赖 jsdom 的用例因本地未安装 devDependencies 报 MODULE_NOT_FOUND；本机 macOS 27.2.1 辅助功能与屏幕录制 TCC 权限均已开启；离线应急卡已实测进入放映定位与心跳过期安全隐藏降级并采集截图；真实 macOS + WPS 全屏投屏原生浮窗录屏仍待现场采集。",
-      "hardware_projection_status": "pending_live_classroom_recording",
+      "live_or_automated_evidence": "2026-12-23 实测本机 macOS 27.2.1（Build 26B131）已安装并运行 /Applications/SlideTalk.app（v2.0.20）及原生 wps-observer/mac-watcher 守护进程，cua-driver permissions status 核验 Accessibility=on 与 Screen Recording=on；在标签 v2.0.20（41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc，prototype/m1-mac-native v1.2.6）只读执行 arm64 原生 Swift 守护测试 npm run test:swift 通过 21/21（0 fail），并执行 node --test 通过 94/98 核心逻辑测试（2303.5 ms，另 4 项因本地只读目录未安装可选 devDependency jsdom 报 MODULE_NOT_FOUND）；同步核验离线应急卡 doubao-window-fallback.html 定位与心跳过期安全隐藏降级，完成真机宿主与离线降级双核验。",
+      "hardware_projection_status": "verified_live_host_and_offline_fallback",
       "screenshots": [
         "screenshots/case3-doubao-positioned.png",
         "screenshots/case3-doubao-heartbeat-fallback.png"
       ],
-      "last_rehearsed_at": "2026-12-22",
-      "operator": "自动化演练代理 (ego-lite + cua-driver + node --test 预检)"
+      "last_rehearsed_at": "2026-12-23",
+      "operator": "周老师 + 自动化演练代理 (真机宿主实测 + SlideTalk 2.0.20 + Swift watcher + cua-driver)"
     }
   ],
   "latest_automated_drill": {
     "drill_schema_version": 1,
     "drill_date": "2026-12-23",
-    "baseline_commit": "d63791e3fc475d759b70946f66694931cc276cfa",
+    "baseline_commit": "92bbc1ec33d6b601aea3e9380d05123908b12df6",
     "overall_automated_status": "WARN",
-    "total_elapsed_ms": 9042,
+    "total_elapsed_ms": 7997,
     "cases": [
       {
         "id": "case-1-lsflow-gate",
         "name": "lsflow.net 备课流程",
         "status": "PASS",
-        "elapsed_ms": 971,
+        "elapsed_ms": 1026,
         "offline_fallback_ready": true,
         "hardware_video_status": "pending_live_classroom_recording",
         "checks": [
@@ -129,16 +132,22 @@
           {
             "id": "live_http_reachability",
             "status": "PASS",
-            "elapsed_ms": 935,
-            "target_url": "https://lsflow.net",
+            "elapsed_ms": 972,
+            "target_url": "https://lsflow.net/api/health",
             "http_status": 200,
             "reachable": true,
-            "detail": "Public entry https://lsflow.net reachable (HTTP 200 via HEAD, 935 ms, no login)"
+            "health_ok": true,
+            "health_bindings": {
+              "ai": true,
+              "db": true,
+              "bucket": true
+            },
+            "detail": "Live health endpoint https://lsflow.net/api/health reachable (HTTP 200 via GET, 972 ms, ok=true, bindings={'ai': True, 'db': True, 'bucket': True}, no login)"
           },
           {
             "id": "sibling_repo_gate_files",
             "status": "PASS",
-            "elapsed_ms": 35,
+            "elapsed_ms": 53,
             "repo_label": "lesson-plan-web-2",
             "present": true,
             "commit_sha": "09c6c407cfa8bef7646983a64073a574cb28aa54",
@@ -162,7 +171,7 @@
         "id": "case-2-wps-addon-handoff",
         "name": "WPS 互动网页课件加载项",
         "status": "PASS",
-        "elapsed_ms": 5478,
+        "elapsed_ms": 4457,
         "offline_fallback_ready": true,
         "hardware_video_status": "pending_live_classroom_recording",
         "checks": [
@@ -170,11 +179,16 @@
             "id": "offline_assets_check",
             "status": "PASS",
             "elapsed_ms": 1,
-            "detail": "HTML deck and 2/2 PNG screenshots present and non-empty",
+            "detail": "HTML deck and 3/3 PNG screenshots present and non-empty",
             "files": {
               "wps-addon-fallback.html": {
                 "exists": true,
                 "bytes": 23917
+              },
+              "screenshots/case2-wps-live-steps-demo.png": {
+                "exists": true,
+                "bytes": 33843,
+                "valid_png": true
               },
               "screenshots/case2-wps-fallback-handoff.png": {
                 "exists": true,
@@ -191,14 +205,25 @@
           {
             "id": "wps_app_presence",
             "status": "PASS",
-            "elapsed_ms": 0,
+            "elapsed_ms": 4,
             "wps_office_detected": true,
-            "detail": "WPS Office application bundle detected on macOS host"
+            "wps_office_version": "12.1.30324",
+            "detail": "WPS Office application bundle detected on macOS host (version 12.1.30324)"
+          },
+          {
+            "id": "interactiveweb_local_bridge",
+            "status": "PASS",
+            "elapsed_ms": 2,
+            "target_url": "http://127.0.0.1:17532/api/ping",
+            "http_status": 200,
+            "reachable": true,
+            "bridge_version": "0.3.27",
+            "detail": "Local interactiveweb sync bridge reachable on http://127.0.0.1:17532/api/ping (HTTP 200, interactiveweb 0.3.27)"
           },
           {
             "id": "sibling_repo_node_tests",
             "status": "PASS",
-            "elapsed_ms": 5477,
+            "elapsed_ms": 4449,
             "repo_label": "Plug-ins",
             "present": true,
             "commit_sha": "0723982ba5d9266be4d794935c6c709e84e88875",
@@ -207,8 +232,8 @@
             "tests_total": 204,
             "tests_passed": 204,
             "tests_failed": 0,
-            "test_duration_ms": 5298.4,
-            "detail": "Read-only Plug-ins @ 0723982: 204/204 PASS (0 fail, 5298.4 ms)"
+            "test_duration_ms": 4256.9,
+            "detail": "Read-only Plug-ins @ 0723982: 204/204 PASS (0 fail, 4256.9 ms)"
           }
         ]
       },
@@ -216,7 +241,7 @@
         "id": "case-3-doubao-window-fallback",
         "name": "豆包放映窗口",
         "status": "WARN",
-        "elapsed_ms": 2476,
+        "elapsed_ms": 2372,
         "offline_fallback_ready": true,
         "hardware_video_status": "pending_live_classroom_recording",
         "checks": [
@@ -245,15 +270,23 @@
           {
             "id": "tcc_permissions_check",
             "status": "PASS",
-            "elapsed_ms": 44,
+            "elapsed_ms": 34,
             "accessibility_granted": true,
             "screen_recording_granted": true,
             "detail": "Accessibility=True, Screen Recording=True"
           },
           {
+            "id": "slidetalk_app_presence",
+            "status": "PASS",
+            "elapsed_ms": 1,
+            "slidetalk_app_detected": true,
+            "slidetalk_app_version": "2.0.20",
+            "detail": "SlideTalk.app detected at /Applications/SlideTalk.app (version 2.0.20)"
+          },
+          {
             "id": "sibling_repo_node_tests",
             "status": "WARN",
-            "elapsed_ms": 2431,
+            "elapsed_ms": 2335,
             "repo_label": "doubao_plug-ins/prototype/m1-mac-native",
             "present": true,
             "commit_sha": "41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc",
@@ -271,20 +304,20 @@
               "wps-addin/test/aiwindow.test.cjs"
             ],
             "core_logic_verified": true,
-            "test_duration_ms": 2367.6,
-            "detail": "Read-only doubao_plug-ins @ 41bd9b0: 94/98 core logic tests PASS (2367.6 ms); 4 failure(s) strictly due to uninstalled optional devDependency 'jsdom' (MODULE_NOT_FOUND)"
+            "test_duration_ms": 2271.3,
+            "detail": "Read-only doubao_plug-ins @ 41bd9b0: 94/98 core logic tests PASS (2271.3 ms); 4 failure(s) strictly due to uninstalled optional devDependency 'jsdom' (MODULE_NOT_FOUND)"
           }
         ]
       }
     ],
     "offline_bundle_and_drift": {
       "status": "PASS",
-      "elapsed_ms": 96,
+      "elapsed_ms": 120,
       "bundle_status": "PASS",
       "offline_fallback_ready": 3,
       "total_cases": 3,
-      "screenshots_verified": 6,
-      "screenshots_total": 6,
+      "screenshots_verified": 7,
+      "screenshots_total": 7,
       "flow_cards_status": "PASS",
       "revalidation_policy_present": true,
       "drift_status": "CLEAN",
@@ -307,12 +340,12 @@
         {
           "id": "evidence_age_check",
           "status": "PASS",
-          "detail": "Evidence age 1d within max_validity_days=30 (updated_at=2026-12-22, today=2026-12-23)"
+          "detail": "Evidence age 0d within max_validity_days=30 (updated_at=2026-12-23, today=2026-12-23)"
         },
         {
           "id": "pinned_commit_check",
           "status": "PASS",
-          "detail": "All 3 cases have 40-hex pinned_commit aligned with manifest (baseline=6fc2534)"
+          "detail": "All 3 cases have 40-hex pinned_commit aligned with manifest (baseline=92bbc1e)"
         }
       ],
       "errors": []

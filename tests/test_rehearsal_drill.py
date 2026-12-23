@@ -73,10 +73,16 @@ class RehearsalDrillTests(unittest.TestCase):
                 self.assertEqual(sib_checks[0]["status"], "SKIP")
                 self.assertFalse(sib_checks[0]["present"])
 
+            manifest = json.loads(
+                (fixture_root / BUNDLE_REL_DIR / "manifest.json").read_text(encoding="utf-8")
+            )
+            expected_shots = len(manifest["screenshots"])
+            self.assertGreaterEqual(expected_shots, 7)
+
             stage4 = result["offline_bundle_and_drift"]
             self.assertEqual(stage4["status"], "PASS")
             self.assertEqual(stage4["offline_fallback_ready"], 3)
-            self.assertEqual(stage4["screenshots_verified"], 6)
+            self.assertEqual(stage4["screenshots_verified"], expected_shots)
             self.assertEqual(stage4["flow_cards_status"], "PASS")
             self.assertEqual(stage4["drift_status"], "CLEAN")
 

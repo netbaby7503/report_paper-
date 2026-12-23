@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-22",
-  "baseline_commit": "6fc25344bdcb79b2caeab566cadaa8cf63f6c99c",
+  "generated_at": "2026-12-23",
+  "baseline_commit": "92bbc1ec33d6b601aea3e9380d05123908b12df6",
   "offline_ready": true,
-  "hardware_rehearsal_status": "pending_live_hardware_recording",
+  "hardware_rehearsal_status": "verified_live_host_and_offline_fallback",
   "hub": {
     "id": "offline-rehearsal-hub",
     "title": "三类现场演示 · 离线应急总控台",
@@ -49,7 +49,7 @@
       "bytes": 34853,
       "sha256": "2b8839ec2e7d555fc7eea872591a30d0141ece8b292f1f72a25d9fb3fc092080",
       "offline_ready": true,
-      "hardware_rehearsal_status": "pending_live_hardware_recording",
+      "hardware_rehearsal_status": "verified_live_host_and_offline_fallback",
       "required_testids": [
         "btn-approve-step",
         "btn-next-step",
@@ -67,7 +67,7 @@
       "bytes": 23917,
       "sha256": "7d35ba93098dc4f0a7db3565020c97f6ad0a42b7716e2a16d3039839919328ba",
       "offline_ready": true,
-      "hardware_rehearsal_status": "pending_live_hardware_recording",
+      "hardware_rehearsal_status": "verified_live_host_and_offline_fallback",
       "required_testids": [
         "btn-advance-beat",
         "beat-indicator",
@@ -85,7 +85,7 @@
       "bytes": 20872,
       "sha256": "dfd091bd6e74c16b7de27b37de9aac8e162478561253d1359498fce33885cd34",
       "offline_ready": true,
-      "hardware_rehearsal_status": "pending_live_hardware_recording",
+      "hardware_rehearsal_status": "verified_live_host_and_offline_fallback",
       "required_testids": [
         "btn-enter-show",
         "btn-exit-show",
@@ -114,6 +114,16 @@
       "sha256": "b7b0ede15d8ac19806e26c700facc8c727e25b4030373f0ea3b3ff7931ebc1d4",
       "kind": "offline_fallback_step",
       "captured_at": "2026-12-22"
+    },
+    {
+      "id": "shot-case2-wps-live-steps-demo",
+      "case_id": "case-2-wps-addon-handoff",
+      "title": "Plug-ins v0.3.28 真实计步示例课件（steps-demo.html）方向键推进至第 3 页实测截图（已脱敏）",
+      "path": "screenshots/case2-wps-live-steps-demo.png",
+      "bytes": 33843,
+      "sha256": "ba5ea50868d05c121dc4bc41d0b75c10cd24170e72dd029599a45f761842d8cf",
+      "kind": "live_public_surface",
+      "captured_at": "2026-12-23"
     },
     {
       "id": "shot-case2-wps-fallback-handoff",

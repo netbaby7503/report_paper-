@@ -124,9 +124,9 @@ class V10BackendModulesTests(unittest.TestCase):
     """End-to-end verification for Report Paper Studio v1.0.0 backend modules."""
 
     def test_version_1_0_0_and_zero_ast_circular_imports(self) -> None:
-        self.assertEqual(__version__, "1.0.0")
+        self.assertTrue(__version__.startswith("1.0."), f"Expected v1.0.x version, got {__version__}")
         pyproject_text = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "1.0.0"', pyproject_text)
+        self.assertIn(f'version = "{__version__}"', pyproject_text)
 
         # Reserved story_cards.json guard in storage
         self.assertIn("story_cards.json", storage.RESERVED_PROJECT_FILENAMES)
@@ -322,7 +322,7 @@ class V10BackendModulesTests(unittest.TestCase):
     def test_verify_all_api_cli_and_http_endpoints(self) -> None:
         # 1. Direct verify-all + CLI `verify-all --json`
         direct = verify_all.run_verify_all(REPO_ROOT)
-        self.assertEqual(direct["version"], "1.0.0")
+        self.assertEqual(direct["version"], __version__)
         self.assertIn(direct["overall"], {"PASS", "WARN", "FAIL"})
         self.assertGreaterEqual(direct["gates_total"], 7)
         self.assertEqual(len(direct["gates"]), direct["gates_total"])
@@ -335,7 +335,7 @@ class V10BackendModulesTests(unittest.TestCase):
             rc = cli.main(["verify-all", "--repo-root", str(REPO_ROOT), "--json"])
         self.assertIn(rc, (0, 1))
         cli_verify = json.loads(buf.getvalue())
-        self.assertEqual(cli_verify["version"], "1.0.0")
+        self.assertEqual(cli_verify["version"], __version__)
         self.assertEqual(cli_verify["gates_total"], direct["gates_total"])
 
         # 2. HTTP endpoints on isolated copy for safe mutation + nested /modules/*.js serving
@@ -490,7 +490,7 @@ class V10BackendModulesTests(unittest.TestCase):
         try:
             status, live_verify = _http_json(f"http://127.0.0.1:{live_port}/api/verify-all")
             self.assertEqual(status, 200)
-            self.assertEqual(live_verify["version"], "1.0.0")
+            self.assertEqual(live_verify["version"], __version__)
             self.assertIn(live_verify["overall"], {"PASS", "WARN", "FAIL"})
             self.assertEqual(live_verify["gates_total"], len(live_verify["gates"]))
         finally:

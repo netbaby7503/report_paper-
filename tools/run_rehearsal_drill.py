@@ -40,6 +40,7 @@ import argparse
 import datetime
 import json
 import platform
+import plistlib
 import re
 import subprocess
 import sys
@@ -54,8 +55,11 @@ ROOT = Path(__file__).resolve().parent.parent
 BUNDLE_REL_DIR = Path("outputs") / "ai-history-lecture" / "offline-fallback"
 EVIDENCE_REL_PATH = Path("outputs") / "ai-history-lecture" / "rehearsal-evidence.json"
 WPS_APP_PATH = Path("/Applications/wpsoffice.app")
+SLIDETALK_APP_PATH = Path("/Applications/SlideTalk.app")
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 LSFLOW_PUBLIC_URL = "https://lsflow.net"
+LSFLOW_HEALTH_URL = "https://lsflow.net/api/health"
+INTERACTIVEWEB_PING_URL = "http://127.0.0.1:17532/api/ping"
 
 PINNED_LSFLOW_SHA = "09c6c407cfa8bef7646983a64073a574cb28aa54"
 PINNED_PLUGINS_SHA = "0723982ba5d9266be4d794935c6c709e84e88875"
@@ -159,19 +163,44 @@ def _check_offline_assets(
     )
 
 
+def _read_macos_app_version(app_path: Path) -> str | None:
+    plist_path = app_path / "Contents" / "Info.plist"
+    if not plist_path.is_file():
+        return None
+    try:
+        with plist_path.open("rb") as fh:
+            data = plistlib.load(fh)
+        if isinstance(data, dict):
+            ver = data.get("CFBundleShortVersionString") or data.get("CFBundleVersion")
+            if isinstance(ver, str) and ver.strip():
+                return ver.strip()
+    except (OSError, plistlib.InvalidFileException, ValueError):
+        return None
+    return None
+
+
 def _default_http_probe(url: str, timeout: float = 5.0) -> dict[str, Any]:
     t0 = time.perf_counter()
     headers = {"User-Agent": "ai-history-rehearsal-drill/1.0"}
     last_error: str | None = None
-    for method in ("HEAD", "GET"):
+    methods = ("GET",) if url.rstrip("/").endswith(("/api/health", "/api/ping")) else ("HEAD", "GET")
+    for method in methods:
         req = urllib.request.Request(url, method=method, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 status_code = getattr(resp, "status", None) or resp.getcode()
+                json_body: Any = None
+                if method == "GET":
+                    raw_body = resp.read(4096)
+                    try:
+                        json_body = json.loads(raw_body.decode("utf-8"))
+                    except (UnicodeDecodeError, json.JSONDecodeError):
+                        json_body = None
                 return {
                     "reachable": 200 <= int(status_code) < 400,
                     "http_status": int(status_code),
                     "method": method,
+                    "json_body": json_body,
                     "elapsed_ms": _elapsed_ms(t0),
                     "error": None,
                 }
@@ -182,6 +211,7 @@ def _default_http_probe(url: str, timeout: float = 5.0) -> dict[str, Any]:
                 "reachable": False,
                 "http_status": int(exc.code),
                 "method": method,
+                "json_body": None,
                 "elapsed_ms": _elapsed_ms(t0),
                 "error": f"HTTP {exc.code}",
             }
@@ -192,7 +222,8 @@ def _default_http_probe(url: str, timeout: float = 5.0) -> dict[str, Any]:
     return {
         "reachable": False,
         "http_status": None,
-        "method": "HEAD",
+        "method": methods[0],
+        "json_body": None,
         "elapsed_ms": _elapsed_ms(t0),
         "error": _sanitize_str(last_error or "unreachable"),
     }
@@ -315,19 +346,27 @@ def _run_stage_1_lsflow(
     )
     checks.append(asset_check)
 
-    # Live HTTP reachability check (lightweight, sanitized, no login)
-    http_res = http_probe(LSFLOW_PUBLIC_URL, 5.0)
-    if http_res.get("reachable"):
+    # Live HTTP health & reachability check (lightweight, sanitized, no login)
+    http_res = http_probe(LSFLOW_HEALTH_URL, 5.0)
+    health_body = http_res.get("json_body") if isinstance(http_res.get("json_body"), dict) else None
+    health_ok = bool(http_res.get("reachable")) and (
+        health_body is None or health_body.get("ok") is True
+    )
+    if health_ok:
         http_status = "PASS"
+        bindings_note = ""
+        if isinstance(health_body, dict) and isinstance(health_body.get("bindings"), dict):
+            b = health_body["bindings"]
+            bindings_note = f", ok=true, bindings={b}"
         http_detail = (
-            f"Public entry {LSFLOW_PUBLIC_URL} reachable "
+            f"Live health endpoint {LSFLOW_HEALTH_URL} reachable "
             f"(HTTP {http_res.get('http_status')} via {http_res.get('method')}, "
-            f"{http_res.get('elapsed_ms')} ms, no login)"
+            f"{http_res.get('elapsed_ms')} ms{bindings_note}, no login)"
         )
     else:
         http_status = "WARN"
         http_detail = (
-            f"Public entry {LSFLOW_PUBLIC_URL} unavailable "
+            f"Live health endpoint {LSFLOW_HEALTH_URL} unavailable "
             f"(error={http_res.get('error')}, http_status={http_res.get('http_status')}); "
             "offline fallback ready for instant failover"
         )
@@ -336,9 +375,11 @@ def _run_stage_1_lsflow(
             "id": "live_http_reachability",
             "status": http_status,
             "elapsed_ms": int(http_res.get("elapsed_ms", 0)),
-            "target_url": LSFLOW_PUBLIC_URL,
+            "target_url": LSFLOW_HEALTH_URL,
             "http_status": http_res.get("http_status"),
             "reachable": bool(http_res.get("reachable")),
+            "health_ok": health_body.get("ok") if isinstance(health_body, dict) else None,
+            "health_bindings": health_body.get("bindings") if isinstance(health_body, dict) else None,
             "detail": http_detail,
         }
     )
@@ -446,22 +487,29 @@ def _run_stage_2_wps(
     t0 = time.perf_counter()
     checks: list[dict[str, Any]] = []
 
+    case2_shots = [
+        "screenshots/case2-wps-fallback-handoff.png",
+        "screenshots/case2-wps-static-backup.png",
+    ]
+    if (bundle_dir / "screenshots/case2-wps-live-steps-demo.png").is_file():
+        case2_shots.insert(0, "screenshots/case2-wps-live-steps-demo.png")
+
     asset_check, offline_ok = _check_offline_assets(
         bundle_dir,
         "wps-addon-fallback.html",
-        [
-            "screenshots/case2-wps-fallback-handoff.png",
-            "screenshots/case2-wps-static-backup.png",
-        ],
+        case2_shots,
     )
     checks.append(asset_check)
 
-    # WPS app presence check (sanitized boolean)
+    # WPS app presence check (sanitized boolean + version)
     t_wps = time.perf_counter()
+    wps_version: str | None = None
     if wps_present_override is not None:
         wps_detected: bool | None = wps_present_override
     elif platform.system() == "Darwin":
         wps_detected = WPS_APP_PATH.exists()
+        if wps_detected:
+            wps_version = _read_macos_app_version(WPS_APP_PATH)
     else:
         wps_detected = None
 
@@ -470,7 +518,8 @@ def _run_stage_2_wps(
         wps_detail = f"Non-macOS host ({platform.system()}); WPS app bundle check skipped"
     elif wps_detected:
         wps_status = "PASS"
-        wps_detail = "WPS Office application bundle detected on macOS host"
+        ver_note = f" (version {wps_version})" if wps_version else ""
+        wps_detail = f"WPS Office application bundle detected on macOS host{ver_note}"
     else:
         wps_status = "WARN"
         wps_detail = "WPS Office application bundle not detected on macOS host"
@@ -481,9 +530,58 @@ def _run_stage_2_wps(
             "status": wps_status,
             "elapsed_ms": _elapsed_ms(t_wps),
             "wps_office_detected": wps_detected,
+            "wps_office_version": wps_version,
             "detail": wps_detail,
         }
     )
+
+    # Live local interactiveweb sync bridge probe (gracefully degrades to SKIP if absent)
+    t_bridge = time.perf_counter()
+    if platform.system() != "Darwin":
+        checks.append(
+            {
+                "id": "interactiveweb_local_bridge",
+                "status": "SKIP",
+                "elapsed_ms": _elapsed_ms(t_bridge),
+                "target_url": INTERACTIVEWEB_PING_URL,
+                "reachable": False,
+                "bridge_version": None,
+                "detail": f"Non-macOS host ({platform.system()}); local interactiveweb bridge check skipped",
+            }
+        )
+    else:
+        ping_res = _default_http_probe(INTERACTIVEWEB_PING_URL, timeout=2.0)
+        ping_body = ping_res.get("json_body") if isinstance(ping_res.get("json_body"), dict) else None
+        if ping_res.get("reachable") and isinstance(ping_body, dict) and ping_body.get("app") == "interactiveweb":
+            bridge_ver = str(ping_body.get("version") or "").strip() or None
+            checks.append(
+                {
+                    "id": "interactiveweb_local_bridge",
+                    "status": "PASS",
+                    "elapsed_ms": int(ping_res.get("elapsed_ms", 0)),
+                    "target_url": INTERACTIVEWEB_PING_URL,
+                    "http_status": ping_res.get("http_status"),
+                    "reachable": True,
+                    "bridge_version": bridge_ver,
+                    "detail": (
+                        f"Local interactiveweb sync bridge reachable on {INTERACTIVEWEB_PING_URL} "
+                        f"(HTTP {ping_res.get('http_status')}, interactiveweb {bridge_ver or 'unknown'})"
+                    ),
+                }
+            )
+        else:
+            checks.append(
+                {
+                    "id": "interactiveweb_local_bridge",
+                    "status": "SKIP",
+                    "elapsed_ms": int(ping_res.get("elapsed_ms", 0)),
+                    "target_url": INTERACTIVEWEB_PING_URL,
+                    "http_status": ping_res.get("http_status"),
+                    "reachable": False,
+                    "bridge_version": None,
+                    "detail": "Local interactiveweb bridge not active on 127.0.0.1:17532 (graceful degradation)",
+                }
+            )
 
     # Read-only node --test test/*.test.js in ../Plug-ins
     t_test = time.perf_counter()
@@ -635,6 +733,44 @@ def _run_stage_3_doubao(
             "detail": str(tcc_res.get("detail", "")),
         }
     )
+
+    # Live /Applications/SlideTalk.app detection (gracefully degrades to SKIP if absent)
+    t_st = time.perf_counter()
+    if platform.system() != "Darwin":
+        checks.append(
+            {
+                "id": "slidetalk_app_presence",
+                "status": "SKIP",
+                "elapsed_ms": _elapsed_ms(t_st),
+                "slidetalk_app_detected": None,
+                "slidetalk_app_version": None,
+                "detail": f"Non-macOS host ({platform.system()}); SlideTalk.app check skipped",
+            }
+        )
+    elif SLIDETALK_APP_PATH.exists():
+        st_ver = _read_macos_app_version(SLIDETALK_APP_PATH)
+        ver_note = f" (version {st_ver})" if st_ver else ""
+        checks.append(
+            {
+                "id": "slidetalk_app_presence",
+                "status": "PASS",
+                "elapsed_ms": _elapsed_ms(t_st),
+                "slidetalk_app_detected": True,
+                "slidetalk_app_version": st_ver,
+                "detail": f"SlideTalk.app detected at /Applications/SlideTalk.app{ver_note}",
+            }
+        )
+    else:
+        checks.append(
+            {
+                "id": "slidetalk_app_presence",
+                "status": "SKIP",
+                "elapsed_ms": _elapsed_ms(t_st),
+                "slidetalk_app_detected": False,
+                "slidetalk_app_version": None,
+                "detail": "SlideTalk.app not installed on current host (graceful degradation)",
+            }
+        )
 
     # Read-only node --test in ../doubao_plug-ins/prototype/m1-mac-native
     t_test = time.perf_counter()
@@ -792,8 +928,8 @@ def _run_stage_4_bundle_and_drift(repo_root: Path) -> dict[str, Any]:
         parsed.get("status") == "PASS"
         and parsed.get("offline_fallback_ready") == 3
         and parsed.get("total_cases") == 3
-        and parsed.get("screenshots_verified") == 6
-        and parsed.get("screenshots_total") == 6
+        and int(parsed.get("screenshots_total", 0)) >= 6
+        and parsed.get("screenshots_verified") == parsed.get("screenshots_total")
         and flow_cards_status == "PASS"
     )
     drift_clean = parsed.get("drift_status") == "CLEAN"
@@ -852,8 +988,8 @@ def run_drill(
         stage4["bundle_status"] == "PASS"
         and stage4["offline_fallback_ready"] == 3
         and stage4["total_cases"] == 3
-        and stage4["screenshots_verified"] == 6
-        and stage4["screenshots_total"] == 6
+        and stage4["screenshots_total"] >= 6
+        and stage4["screenshots_verified"] == stage4["screenshots_total"]
         and stage4["flow_cards_status"] == "PASS"
     )
     drift_revalidation_enforced = (

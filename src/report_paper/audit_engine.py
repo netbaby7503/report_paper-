@@ -1408,12 +1408,13 @@ def build_overview(repo_root: Path) -> dict[str, Any]:
     reval_policy = rehearsal.get("revalidation_policy")
     reval_enabled = isinstance(reval_policy, dict) and bool(reval_policy.get("mandatory"))
     reval_label = "已启用重验规则" if reval_enabled else "待配置重验规则"
+    issue_11_suffix = "（全部通过）。" if issue_11_done else "。"
     issue_11_note = (
         f"离线备用演示页 {decks_ready}/{decks_total} 已就绪，"
         f"已采集 {screenshots_count} 张脱敏截图，"
         f"{reval_label}，"
         f"已登记演练日志 {len(rehearsal_logs)} 条，"
-        f"真机+降级双核验 {rehearsal_verified}/{len(rehearsal_cases)} 个场景。"
+        f"真机+降级双核验 {rehearsal_verified}/{len(rehearsal_cases)} 个场景{issue_11_suffix}"
     )
 
     issues_progress = [

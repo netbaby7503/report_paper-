@@ -525,6 +525,126 @@ def _check_rehearsal_drift(repo_root: Path) -> tuple[str, list[dict[str, Any]]]:
     return drift_status, checks
 
 
+_EXPECTED_OUTCOME_HEADER_MARKERS: tuple[str, ...] = (
+    "应观察",
+    "预期",
+    "期望",
+)
+
+_HARDWARE_PENDING_OR_FAIL_MARKERS: tuple[str, ...] = (
+    "未运行",
+    "pending",
+    "待执行",
+    "未实测",
+    "待真机",
+    "待采集",
+    "not_run",
+    "未通过",
+    "不通过",
+    "fail",
+    "失败",
+)
+
+
+def _select_outcome_header(headers: list[str]) -> str | None:
+    """Select the outcome column header from a Section 2 rehearsal table.
+
+    Preference order:
+    1. Exact match `本次结果`
+    2. Any header containing `核验结论` (e.g. `2026-12-22 核验结论（分层）`)
+    3. Any header containing `结果` except expected-outcome columns (e.g. `应观察到的结果`)
+    """
+    if "本次结果" in headers:
+        return "本次结果"
+    for header in headers:
+        if "核验结论" in header:
+            return header
+    for header in headers:
+        if "结果" in header and not any(
+            marker in header for marker in _EXPECTED_OUTCOME_HEADER_MARKERS
+        ):
+            return header
+    return None
+
+
+def _parse_rehearsal_cases(
+    evidence_md: str,
+    cases_by_id: dict[str, dict[str, Any]],
+    demo_steps_map: dict[str, dict[str, Any]],
+) -> None:
+    """Populate rehearsal case versions, prerequisites, steps, and verification status from Markdown."""
+    if not evidence_md:
+        return
+
+    tables = _parse_markdown_tables(evidence_md)
+    for table in tables:
+        if not table:
+            continue
+        headers_ordered = list(table[0].keys())
+        headers = set(headers_ordered)
+        if (
+            "声明版本" in headers
+            or "HEAD" in headers
+            or "锁定 Commit SHA" in headers
+            or "锁定仓库与引用" in headers
+        ):
+            for row in table:
+                matched = _match_case_key(row.get("案例", ""))
+                if not matched:
+                    continue
+                cid = matched[0]
+                declared = re.sub(
+                    r"`",
+                    "",
+                    row.get("声明版本") or row.get("锁定仓库与引用") or "",
+                ).strip()
+                head = re.sub(
+                    r"`",
+                    "",
+                    row.get("HEAD") or row.get("锁定 Commit SHA") or "",
+                ).strip()
+                wt = row.get("工作区状态", "").strip()
+                ver_parts = [p for p in (declared, f"HEAD {head[:12]}" if head else "", wt) if p]
+                if ver_parts:
+                    cases_by_id[cid]["version"] = " | ".join(ver_parts)
+            continue
+
+        outcome_header = _select_outcome_header(headers_ordered)
+        if "现场前置条件" in headers or outcome_header is not None:
+            for row in table:
+                matched = _match_case_key(row.get("案例", ""))
+                if not matched:
+                    continue
+                cid = matched[0]
+                prereqs = _split_items(row.get("现场前置条件", ""))
+                if prereqs:
+                    cases_by_id[cid]["prerequisites"] = prereqs
+                expected = row.get("应观察到的结果", "").strip()
+                if expected and not cases_by_id[cid]["steps"]:
+                    cases_by_id[cid]["steps"] = _split_items(expected)
+                if expected and (
+                    "备用" in expected
+                    or "离线" in expected
+                    or "故障" in expected
+                    or "失败" in expected
+                ):
+                    if not demo_steps_map.get(cid, {}).get("fallback"):
+                        cases_by_id[cid]["fallback_plan"] = expected
+                raw_outcome = row.get(outcome_header, "") if outcome_header else ""
+                outcome = re.sub(r"\*\*", "", raw_outcome).strip()
+                evidence_loc = row.get("证据位置", "").strip()
+                outcome_lower = outcome.lower()
+                if any(tok in outcome_lower for tok in _HARDWARE_PENDING_OR_FAIL_MARKERS):
+                    cases_by_id[cid]["status"] = "not_run"
+                elif any(tok in outcome_lower for tok in ("通过", "已完成", "verified", "pass")):
+                    cases_by_id[cid]["status"] = "verified"
+                else:
+                    cases_by_id[cid]["status"] = "not_run"
+                ev_parts = [p for p in (outcome, evidence_loc) if p]
+                if ev_parts:
+                    cases_by_id[cid]["evidence_status"] = " ".join(ev_parts)
+
+
 def audit_rehearsal(repo_root: Path) -> dict[str, Any]:
     """Parse rehearsal evidence and live demo scripts into structured case cards."""
     root = repo_root.resolve()
@@ -642,68 +762,36 @@ def audit_rehearsal(repo_root: Path) -> dict[str, Any]:
             "fallback_url": fallback_info["cases"][cid]["url"],
             "fallback_available": fallback_info["cases"][cid]["available"],
             "evidence_status": "待补真机演练录屏与日志证据",
+            "live_log_verified": False,
         }
         for cid, cname in CASE_ORDER
     }
 
-    if evidence_md:
-        tables = _parse_markdown_tables(evidence_md)
-        for table in tables:
-            if not table:
-                continue
-            headers = set(table[0].keys())
-            if "声明版本" in headers or "HEAD" in headers:
-                for row in table:
-                    matched = _match_case_key(row.get("案例", ""))
-                    if not matched:
-                        continue
-                    cid = matched[0]
-                    declared = re.sub(r"`", "", row.get("声明版本", "")).strip()
-                    head = re.sub(r"`", "", row.get("HEAD", "")).strip()
-                    wt = row.get("工作区状态", "").strip()
-                    ver_parts = [p for p in (declared, f"HEAD {head[:12]}" if head else "", wt) if p]
-                    if ver_parts:
-                        cases_by_id[cid]["version"] = " | ".join(ver_parts)
-            elif "现场前置条件" in headers or "本次结果" in headers:
-                for row in table:
-                    matched = _match_case_key(row.get("案例", ""))
-                    if not matched:
-                        continue
-                    cid = matched[0]
-                    prereqs = _split_items(row.get("现场前置条件", ""))
-                    if prereqs:
-                        cases_by_id[cid]["prerequisites"] = prereqs
-                    expected = row.get("应观察到的结果", "").strip()
-                    if expected and not cases_by_id[cid]["steps"]:
-                        cases_by_id[cid]["steps"] = _split_items(expected)
-                    if expected and (
-                        "备用" in expected
-                        or "离线" in expected
-                        or "故障" in expected
-                        or "失败" in expected
-                    ):
-                        if not demo_steps_map.get(cid, {}).get("fallback"):
-                            cases_by_id[cid]["fallback_plan"] = expected
-                    outcome = re.sub(r"\*\*", "", row.get("本次结果", "")).strip()
-                    evidence_loc = row.get("证据位置", "").strip()
-                    hardware_pending_markers = (
-                        "未运行",
-                        "pending",
-                        "待执行",
-                        "未实测",
-                        "待真机",
-                        "not_run",
-                    )
-                    outcome_lower = outcome.lower()
-                    if any(tok in outcome_lower for tok in hardware_pending_markers):
-                        cases_by_id[cid]["status"] = "not_run"
-                    elif any(tok in outcome for tok in ("通过", "已完成", "verified", "PASS")):
-                        cases_by_id[cid]["status"] = "verified"
-                    else:
-                        cases_by_id[cid]["status"] = "not_run"
-                    ev_parts = [p for p in (outcome, evidence_loc) if p]
-                    if ev_parts:
-                        cases_by_id[cid]["evidence_status"] = " ".join(ev_parts)
+    _parse_rehearsal_cases(evidence_md, cases_by_id, demo_steps_map)
+
+    # Cross-check persisted live-hardware PASS+fallback logs safely
+    rehearsal_logs = load_rehearsal_logs(root)
+    live_hardware_pass_cases: set[str] = set()
+    for entry in rehearsal_logs:
+        if (
+            str(entry.get("result") or "").upper() == "PASS"
+            and entry.get("fallback_verified") is True
+            and str(entry.get("rehearsal_mode") or "offline_fallback") == "live_hardware"
+        ):
+            cid_log = _canonical_case_id(str(entry.get("case_id") or ""))
+            if cid_log in cases_by_id:
+                live_hardware_pass_cases.add(cid_log)
+
+    for cid, _ in CASE_ORDER:
+        case = cases_by_id[cid]
+        live_ok = cid in live_hardware_pass_cases
+        case["live_log_verified"] = live_ok
+        if live_ok and case["status"] != "verified" and bool(case.get("fallback_available")):
+            case["status"] = "verified"
+            base_ev = str(case.get("evidence_status") or "").strip()
+            log_note = "真机演练日志已核验（live_hardware PASS + 离线降级确认）"
+            if log_note not in base_ev:
+                case["evidence_status"] = f"{base_ev}｜{log_note}" if base_ev else log_note
 
     return {
         "cases": [cases_by_id[cid] for cid, _ in CASE_ORDER],
