@@ -192,3 +192,19 @@
 | `src/report_paper/manuscript_diff.py`（新增，`154` 行） | 纯标准库 `difflib` + `text_utils` 多版本讲稿结构与字数差异对比器（支持标准版 vs 重庆赛课版及任意变体） | 严格单向叶子层，对 `audit_engine` / `exporter` / `server` 零反向依赖 |
 
 - **全包 AST 守卫持续全绿**：`src/report_paper/` 演进至 **`17` 个模块**，经 [tests/test_architecture_axioms.py](../../tests/test_architecture_axioms.py) 全作用域 AST 导入图扫描持续保持 **`17 modules, 0 cycles`** 严格无环 DAG，并纳入 **`142/142`** 全量单元测试永久防回退。
+
+---
+
+## 9. v1.0.0 全角色闭环记录（五角色全员运行时落地 · Issues #19, #20, #21）
+
+在保持零第三方运行时依赖与 MIT 公理一（Axiom-1）严格无环分层的前提下，**Report Paper Studio v1.0.0** 补齐五角色体系中最后两个专职角色的运行时产品能力，并将全仓验证收敛至统一总控入口，同时将前端新增交互按模块化路径抽离：
+
+| 变更模块 | 职责与架构分层 | 实测规模与公理约束 |
+|---|---|---|
+| `src/report_paper/story_bank.py`（新增，`463` 行） | **Role 4 故事与实证素材库（#19）**：4 张内置经典史料/课堂素材卡 + 自定义卡片 CRUD、原子落盘与 `sources.yaml` 双向溯源联动 | 单向依赖 `storage` / `roles_registry` 等下层模块，无反向导入 |
+| `src/report_paper/text_master_linter.py`（新增，`376` 行） | **Role 5 文本大师双语体实时体检器（#20）**：讲台口语（`lecture_spoken`）与学术论文（`academic_paper`）双语体 AI 腔、长句呼吸感、数据空话检测与改写建议 | 纯标准库叶子分析引擎，仅依赖 `text_utils` |
+| `src/report_paper/verify_all.py`（新增，`253` 行） | **平台全量验收总控（#21）**：聚合 `doctor`、五角色、预算、来源、代码基线、演练与离线兜底、质量分与故事库 8 大闸门（`verify-all` CLI 与 `/api/verify-all`） | 严格顶层单向汇聚模块，下游零反向引用 |
+| `web/modules/v10-workbench.js`（新增，`1,509` 行） | 前端首次按模块拆分承载故事库 CRUD / 一键插入草稿、文本大师实时体检面板与全局命令面板（`⌘K`），缓解 `web/app.js` 持续膨胀（呼应 `C-3` 观察项） | 零构建原生 JS，零外部 `http(s)://` 依赖，通过 `node --check` 校验 |
+| `tools/run_rehearsal_drill.py`（新增，`981` 行） | 三案例只读自动化演练跑批与计时记录（`lsflow.net` 线上可达性、`Plug-ins` 单测、`doubao_plug-ins` 单测 + TCC、`--check-drift`），持续推进 Issue #11 | 独立标准库 CLI 工具，零主包耦合 |
+
+- **全包 AST 守卫与五角色闭环全绿**：`src/report_paper/` 演进至 **`20` 个 Python 模块**，经 [tests/test_architecture_axioms.py](../../tests/test_architecture_axioms.py) 全作用域 AST 扫描持续保持 **`20 modules, 0 cycles`** 严格无环 DAG；五大专职写作角色（`intent-auditor` / `corpus-curator` / `talk-lecture-architect` / `story-evidence-curator` / `text-master`）及 `writing-pm` 终审闸门全部进入可交互运行时闭环，全量测试跃升至 **`159/159 PASS`**，`doctor` `8/8 PASS`，`verify-all` `8/8 PASS`。

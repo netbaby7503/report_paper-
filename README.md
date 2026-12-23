@@ -1,15 +1,15 @@
-# 讲座报告书写助手 · Report Paper Studio (`v0.6.0`)
+# 讲座报告书写助手 · Report Paper Studio (`v1.0.0`)
 
 面向历史教研、学术讲座与赛课实战的**多角色写作产品经理编排引擎、溯源品控与离线演讲工作台**。
 
-- **零第三方运行时依赖 & MIT 公理一零回环架构（v0.6.0）**：纯 Python 3.10+ 标准库后端（**17 个核心模块，AST 全作用域扫描 `0 cycles` 严格无环 DAG**，由 `tests/test_architecture_axioms.py` 永久守卫）+ 原生 HTML/CSS/JS 前端工作室。
+- **零第三方运行时依赖 & MIT 公理一零回环架构（v1.0.0）**：纯 Python 3.10+ 标准库后端（**20 个核心模块，AST 全作用域扫描 `0 cycles` 严格无环 DAG**，由 `tests/test_architecture_axioms.py` 永久守卫）+ 零构建原生 HTML/CSS/JS 模块化前端工作台（`web/app.js` + `web/modules/v10-workbench.js`）。
 - **确定性品控优先**：150 分钟分段预算可重复核算、`sources.yaml` 双向溯源与证明边界校验（**13/13 来源 100% 已核验、`check_sources.py --strict` 退出码 `0`、49 处双向 `<!-- source_id: ... -->` 锚点、0 errors、0 dangling、0 `/Users/` 泄露**）、**100 分 5 维度确定性质量评分（`96.5/100`，等级 A）+ 4 项不可抵消硬红线（Hard Blockers）**。
-- **U 盘离线全量打包、自动尾注打印讲义、双版本差异对比与演练验收单（v0.6.0）**：
-  - **一键 U 盘离线全量交付包（ZIP，#16）**：纯标准库 `zipfile` 一键打包全量讲稿、Marp 提词、离线 HTML 放映器、自动尾注打印讲义、演练验收单、审计 JSON 与 `offline-fallback/` 全量降级素材（`report_paper export --format zip` & `GET /api/export/zip`），通过 `testzip()` 无损与防路径穿越校验；
-  - **STORM 风格自动尾注打印版讲义（#16）**：一键导出零 CDN、A4 `@media print` 友好的打印版 HTML 讲义（`report_paper export --format handout` & `GET /api/export/handout-html`，样本：[handout-print-sample.html](outputs/ai-history-lecture/exports/handout-print-sample.html)），内置章节目录、时长徽标与关联 `sources.yaml` 的自动编号尾注；
-  - **多版本讲稿差异对比器（#17）**：新增纯标准库 `difflib` 叶子模块 `manuscript_diff.py` 与 `GET /api/manuscripts/compare`，在 Web Studio「成稿浏览」支持标准版 vs 重庆赛课版及任意变体互换对比（相似度 %、字数/时长 Delta、增删统计与着色 Diff Hunks）；
-  - **演练日志 v2 分级留痕、验收单导出与 `audit_engine` 模块瘦身（#18 / C-3）**：抽离 `rehearsal_service.py` 使 `audit_engine.py` 从 `2,193` 行缩减至 `1,553` 行；`rehearsal_logs.json` 支持 `live_hardware` / `offline_fallback` 分级、`artifact_path` 证据挂载与原子删除（`DELETE /api/rehearsal/logs/<id>`），并提供 `GET /api/rehearsal/certificate` 一键导出 Markdown/JSON 演练验收单，直接服务 **#11** 教室真机签收；
-  - 全量自动化回归测试跃升至 **142/142 PASS**（17 模块 · 0 AST Cycles）。
+- **v1.0.0 五角色全员运行时落地与平台总控（#19, #20, #21）**：
+  - **Role 4 故事与实证素材库（#19）**：新增 `story_bank.py` 与 `/api/stories` CRUD 接口，内置 4 张经典教研与史料素材卡，支持自定义新建/检索/删除、关联 `sources.yaml` 证明边界并一键插入写作草稿；
+  - **Role 5 文本大师双语体实时体检器（#20）**：新增 `text_master_linter.py`、`report_paper lint` CLI 与 `POST /api/tools/lint-text`，支持讲台口语（`lecture_spoken`）与学术论文（`academic_paper`）双语体 AI 腔扫描、长句呼吸感检测与结构化改写建议，直连「成稿阅读」与「写作工作室」；
+  - **平台全量验收总控（`verify-all`）、三案例演练跑批与全局 `⌘K` 命令面板（#21）**：新增 `verify_all.py`（`report_paper verify-all` & `GET /api/verify-all`，8/8 闸门全绿）、`tools/run_rehearsal_drill.py`（三案例 4/4 自动化演练跑批）及原生 `⌘K / Ctrl+K` 全局命令面板；
+  - **U 盘离线全量打包、自动尾注打印讲义、双版本差异对比与演练验收单（v0.6.0 继承强化）**：纯标准库 `zipfile` 打包全量讲稿/Marp/离线放映器/打印讲义/验收单/`offline-fallback/`、多版本 `difflib` 对比及演练日志 v2 分级留痕；
+  - 全量自动化回归测试跃升至 **159/159 PASS**（20 模块 · 0 AST Cycles · `doctor 8/8 PASS` · `verify-all 8/8 PASS`）。
 
 ---
 
@@ -26,46 +26,58 @@ report_paper-/
 │   └── text-master/                # Stage 5: 文本大师（讲台口语与学术语体精修）
 ├── scripts/
 │   └── start_studio.sh             # 一键启动器（自动运行 doctor 预检 + 空闲端口自动探测）
-├── src/report_paper/               # 核心引擎（零第三方依赖 · 17 模块 AST 零循环依赖 DAG）
+├── src/report_paper/               # 核心引擎（零第三方依赖 · 20 模块 AST 零循环依赖 DAG）
 │   ├── text_utils.py               # 纯叶子模块：中英文可读字符计数（消除 C-1 循环依赖）
 │   ├── scoring_rules.py            # 纯叶子模块：100 分 5 维度量规与 4 项不可抵消硬红线（消除 C-2 循环依赖）
-│   ├── manuscript_diff.py          # 纯叶子模块：stdlib difflib 多版本讲稿相似度、字数/时长差值与着色 Hunks 对比（v0.6.0）
-│   ├── rehearsal_service.py        # 独立演练服务：离线包巡检、实时漂移检测与 Markdown/JSON 演练验收单生成（C-3 拆分，v0.6.0）
+│   ├── manuscript_diff.py          # 纯叶子模块：stdlib difflib 多版本讲稿相似度、字数/时长差值与着色 Hunks 对比
+│   ├── text_master_linter.py       # 纯叶子模块：Role 5 文本大师双语体（讲台口语/学术论文）实时体检引擎（v1.0.0）
+│   ├── story_bank.py               # Role 4 故事与实证素材库（4 张内置卡 + 自定义 CRUD + 来源溯源联动，v1.0.0）
+│   ├── rehearsal_service.py        # 独立演练服务：离线包巡检、实时漂移检测与 Markdown/JSON 演练验收单生成（C-3 拆分）
 │   ├── roles_registry.py           # 角色/manifest 与 14+ 份成稿动态发现（100% 唯一区分徽标）
 │   ├── audit_engine.py             # 预算、sources.yaml（13/13 已核 + 双向引用校验 + 无损叠层）与多仓基线审计（1,553 行）
 │   ├── quality_scorer.py           # 确定性质量评分门面（96.5/100，等级 A）
 │   ├── pipeline.py                 # 6 阶段蓝图生成、项目 CRUD 与 6 阶段人工审校放行闸门
 │   ├── corpus_search.py            # 「先内后外」内部语料优先检索（成稿/角色/来源/项目，支持片段高亮）
 │   ├── pm_report.py                # 写作产品经理四段式汇报引擎（What / Gut / So What / Now What）
-│   ├── storage.py                  # 原子写入持久化（演练日志 v2 分级/删除、来源核验叠层）与实时讲速估算
+│   ├── storage.py                  # 原子写入持久化（演练日志 v2、故事卡、来源核验叠层）与实时讲速估算
 │   ├── exporter.py                 # Marp、单文件离线 HTML 放映器、STORM 自动尾注打印讲义与 U 盘全量 ZIP 交付包导出器
 │   ├── doctor.py                   # 8 项开箱自检诊断引擎（含 offline_fallback_bundle 检查）
+│   ├── verify_all.py               # 平台 8 闸门全量验收总控聚合器（v1.0.0）
 │   ├── server.py                   # 高并发本地 HTTP REST API（request_queue_size=128）与 /fallback/ 托管
-│   └── cli.py                      # 统一 CLI（serve / audit / generate / export [--format marp|html|handout|zip] / doctor / pm-report）
-├── web/                            # 离线优先 Web Studio（含双层计时提词器、多版本 Diff 对比、演练分级/验收单与 6 阶段闸门）
+│   └── cli.py                      # 统一 CLI（serve / audit / generate / export / lint / verify-all / doctor / pm-report）
+├── web/                            # 离线优先 Web Studio（含 web/modules/v10-workbench.js：故事库、双语体体检与 ⌘K 命令面板）
 ├── tools/                          # 独立 CLI 核验工具集
 │   ├── audit_lecture_budget.py     # 150 分钟分段预算核算器
 │   ├── check_sources.py            # sources.yaml 结构与双向溯源校验器（支持 --strict；13/13 已核，49 处锚点，0 errors）
 │   ├── audit_code_baseline.py      # 主仓库 + 3 个外部关联仓代码基线与工作树状态审计器（Issue #7）
-│   └── verify_rehearsal_bundle.py  # 零 CDN 离线备用演示包、6/6 SHA-256 截图、flow-cards 与 --check-drift 环境漂移巡检器（Issue #11）
+│   ├── verify_rehearsal_bundle.py  # 零 CDN 离线备用演示包、6/6 SHA-256 截图、flow-cards 与 --check-drift 环境漂移巡检器（Issue #11）
+│   └── run_rehearsal_drill.py      # 三案例只读自动化演练计时跑批脚本（4/4 自动化指标，服务 Issue #11，v1.0.0）
 ├── outputs/ai-history-lecture/     # 首个 150 分钟完整讲座交付集、离线导出样本（放映器/打印讲义）、演练证据与离线备用包
 │   ├── exports/presenter-offline-sample.html  # 单文件零 CDN 离线演讲放映器样本
-│   ├── exports/handout-print-sample.html      # STORM 自动尾注 A4 打印版讲义样本（v0.6.0）
+│   ├── exports/handout-print-sample.html      # STORM 自动尾注 A4 打印版讲义样本
 │   ├── rehearsal-evidence.json     # 机器可读演练环境快照、3 套案例状态与 4 项强制复验触发策略
 │   └── offline-fallback/           # 3 套零 CDN 可交互离线演示页 + 可打印 flow-cards.html + 6 张 SHA-256 脱敏证据截图（/fallback/*）
-├── projects/                       # 持久化项目小样（JSON + blueprint.md）、演练日志与来源核验叠层
-├── tests/                          # 142 项单元测试（含 17 模块 AST 零循环依赖守卫、ZIP/打印讲义/Diff/演练证书与 v0.5/v0.6 前端契约测试）
+├── projects/                       # 持久化项目小样（JSON + blueprint.md）、演练日志、故事卡与来源核验叠层
+├── tests/                          # 159 项单元测试（含 20 模块 AST 零循环依赖守卫、v1.0 故事库/体检器/总检/演练跑批与前端契约）
 ├── sources.yaml                    # 结构化来源与证明边界台账（13 条记录：13/13 已核验，49 处双向锚点，0 errors）
 └── docs/
-    ├── architecture/               # 路线图（v0.3/v0.6）、标杆研究、进度审计、多仓基线清单与 MIT 代码审计报告（含 v0.5/v0.6 解耦瘦身记录）
-    └── eval/                       # 真实浏览器（ego-lite + cua-driver）端到端验收报告（v0.3 / v0.4.x / v0.5.0 / v0.6.0）
+    ├── architecture/               # 路线图（v0.3/v0.6/v1.0）、标杆研究、进度审计、多仓基线清单与 MIT 代码审计报告（含 v0.5/v0.6/v1.0 记录）
+    └── eval/                       # 真实浏览器（ego-lite + cua-driver）端到端验收报告（v0.3 / v0.4.x / v0.5.0 / v0.6.0 / v1.0.0）
 ```
 
 ---
 
-## v0.6.0 全流程核心能力一览
+## v1.0.0 全角色闭环核心能力一览
 
-1. **一键 U 盘离线全量交付包（ZIP）& STORM 自动尾注打印讲义（#16）**：
+1. **Role 4 故事与实证素材库（#19）**：
+   - 新增 `src/report_paper/story_bank.py` 与 `/api/stories`（`GET`/`POST`/`DELETE`）完整 CRUD 闭环，内置 4 张高复用史料与教学案例卡，支持按场景/来源检索、核验关联 `sources.yaml` 证明边界并一键插入写作工作室草稿。
+2. **Role 5 文本大师双语体实时体检器（#20）**：
+   - 新增纯叶子模块 `src/report_paper/text_master_linter.py`、`PYTHONPATH=src python3 -m report_paper lint` CLI 与 `POST /api/tools/lint-text`，同时支持 `lecture_spoken`（讲台口语）与 `academic_paper`（学术论文）双语体体检，实时输出评分、AI 腔命中、超长句呼吸感告警与可执行改写建议。
+3. **平台全量验收总控（`verify-all`）、三案例演练跑批与全局 `⌘K` 命令面板（#21）**：
+   - `PYTHONPATH=src python3 -m report_paper verify-all` 与 `GET /api/verify-all` 一键聚合 `doctor`、五角色、预算、来源、代码基线、演练、质量 Rubric 与故事库 8 大闸门（**`8/8 PASS`**）；
+   - `python3 -B tools/run_rehearsal_drill.py --json` 自动化执行三案例只读计时演练跑批（`4/4` 自动化指标全过）；
+   - Web Studio 全局支持 `⌘K / Ctrl+K` 命令面板（快速跳转 7 大视图、运行品控审计、执行 `verify-all` 总检与一键打包 ZIP）。
+4. **一键 U 盘离线全量交付包（ZIP）& STORM 自动尾注打印讲义（#16）**：
    - `report_paper export --format zip` 与 `GET /api/export/zip` 纯标准库打包全量成稿、Marp 提词、离线 HTML 放映器、打印讲义、演练验收单、审计 JSON 与全套 `offline-fallback/` 素材，确保插上 U 盘即可在断网教室零风险开讲；
    - `report_paper export --format handout` 与 `GET /api/export/handout-html` 生成零 CDN、A4 `@media print` 友好打印讲义（样本：[handout-print-sample.html](outputs/ai-history-lecture/exports/handout-print-sample.html)），含目录、时长徽标及自动编译的 `sources.yaml` 编号尾注。
 2. **多版本讲稿结构与字数差异对比器（#17）**：
@@ -73,8 +85,8 @@ report_paper-/
 3. **演练日志 v2 分级留痕、验收单导出与 `audit_engine` 瘦身（#18 / C-3）**：
    - 抽离独立 `src/report_paper/rehearsal_service.py`（`audit_engine.py` 由 `2,193` 行缩减至 `1,553` 行），保持 **`17` 模块 · `0` AST Cycles** 严格无环 DAG；
    - `POST /api/rehearsal/logs` 支持 `rehearsal_mode`（`live_hardware` / `offline_fallback`）与 `artifact_path`，新增 `DELETE /api/rehearsal/logs/<id>` 原子删除及 `GET /api/rehearsal/certificate?format=markdown|json` 一键导出演练验收单，诚实区分真机实测与离线降级。
-4. **MIT 公理一零回环架构门禁（`17` 模块 · `0` AST Cycles）**：
-   - 抽离纯叶子模块 `text_utils.py`、`scoring_rules.py`、`manuscript_diff.py` 与独立演练服务 `rehearsal_service.py`，关闭 `C-1`/`C-2`/`C-3`，由 [tests/test_architecture_axioms.py](tests/test_architecture_axioms.py) 执行全作用域 AST 环路检测永久防回退。
+4. **MIT 公理一零回环架构门禁（`20` 模块 · `0` AST Cycles）**：
+   - 抽离纯叶子模块 `text_utils.py`、`scoring_rules.py`、`manuscript_diff.py`、`text_master_linter.py` 与独立服务 `rehearsal_service.py`、`story_bank.py`、`verify_all.py`，关闭 `C-1`/`C-2`/`C-3`，由 [tests/test_architecture_axioms.py](tests/test_architecture_axioms.py) 执行全作用域 AST 环路检测永久防回退。
 5. **零 CDN 单文件离线 HTML 演讲放映器（`export --format html` & `/api/export/presenter-html`）**：
    - 一键将任意讲座成稿导出为可双击离线运行的单文件 HTML 放映器（样本：[presenter-offline-sample.html](outputs/ai-history-lecture/exports/presenter-offline-sample.html)），内建双层计时器、讲者提词备注、键盘翻页（`ArrowLeft`/`ArrowRight`/`Space`）、13/13 溯源页与离线降级速查页，严格 XSS 转义且经 HTMLParser 验证 `0` 外部 CDN 泄露。
 6. **Slidev 级双层计时全屏提词器 & `rehearsal_timing.json` 节奏复盘导出**：
@@ -200,12 +212,28 @@ PYTHONPATH=src python3 -m report_paper export \
   --out /tmp/report-paper-delivery-bundle.zip
 ```
 
+### 6. 平台全量验收总控（`verify-all`）与文本大师双语体体检（`lint`）
+
+```bash
+# 8 大闸门全量平台验收总检（支持 --json）
+PYTHONPATH=src python3 -m report_paper verify-all
+PYTHONPATH=src python3 -m report_paper verify-all --json
+
+# 文本大师双语体实时体检（mode: lecture_spoken | academic_paper）
+PYTHONPATH=src python3 -m report_paper lint \
+  --file outputs/ai-history-lecture/讲座成稿.md \
+  --mode lecture_spoken --json
+```
+
 ---
 
 ## 本地 REST API 与离线演示路由速览
 
 ### 核心查询、品控与 PM 汇报
-- `GET /api/health` — 服务状态、版本号（`0.6.0`）与当前 Git SHA
+- `GET /api/health` — 服务状态、版本号（`1.0.0`）与当前 Git SHA
+- `GET /api/verify-all` — 平台 8 闸门全量验收总控（`doctor` / 五角色 / 预算 / 来源 / 代码基线 / 演练 / 质量 / 故事库，v1.0.0）
+- `GET /api/stories` / `POST /api/stories` / `DELETE /api/stories/<id>` — Role 4 故事与实证素材库检索、新建与删除（v1.0.0）
+- `POST /api/tools/lint-text` — Role 5 文本大师双语体实时体检（`lecture_spoken` / `academic_paper`，v1.0.0）
 - `GET /api/overview` — 工作室汇总指标、Open Issues 进度与 6 阶段流水线
 - `GET /api/pm/report` — 写作产品经理四段式汇报（`What / Gut / So What / Now What`）
 - `GET /api/corpus/search?q=<keyword>` — 「先内后外」内部语料优先检索（支持 `scope` / `limit` 参数）
@@ -245,23 +273,26 @@ PYTHONPATH=src python3 -m report_paper export \
 ## 测试与核验命令
 
 ```bash
-# 1. 全量单元测试、17 模块 AST 零循环依赖守卫、ZIP/打印讲义/Diff/演练证书与 v0.5/v0.6 前端契约测试（142 项）
+# 1. 全量单元测试、20 模块 AST 零循环依赖守卫、v0.5/v0.6/v1.0 后端与前端契约测试（159 项）
 PYTHONPATH=src python3 -B -m unittest discover -s tests -v
 
-# 2. 开箱 8 项自检诊断
+# 2. 开箱 8 项自检诊断 & 8 闸门全量验收总控
 PYTHONPATH=src python3 -m report_paper doctor
+PYTHONPATH=src python3 -m report_paper verify-all
 
-# 3. 独立核验工具（预算 / 来源严格模式 4/4 READY / 多仓基线 4/4 READY / 离线包与实时漂移巡检）
+# 3. 独立核验工具（预算 / 来源严格模式 4/4 READY / 多仓基线 4/4 READY / 离线包与实时漂移巡检 / 三案例自动演练跑批）
 python3 -B tools/audit_lecture_budget.py
 python3 -B tools/check_sources.py --strict --json
 python3 -B tools/audit_code_baseline.py --json
 python3 -B tools/verify_rehearsal_bundle.py --check-drift
+python3 -B tools/run_rehearsal_drill.py --json
 
-# 4. 写作产品经理四段式汇报
+# 4. 写作产品经理四段式汇报 & 文本大师双语体体检
 PYTHONPATH=src python3 -m report_paper pm-report
+PYTHONPATH=src python3 -m report_paper lint --file outputs/ai-history-lecture/讲座成稿.md --mode lecture_spoken
 
 # 5. 前端 JS 与启动脚本语法校验
-node --check web/app.js
+node --check web/app.js && node --check web/modules/v10-workbench.js
 bash -n scripts/start_studio.sh
 ```
 
@@ -269,18 +300,19 @@ bash -n scripts/start_studio.sh
 
 ## 路线图、审计与实测报告
 
-- **Issue 路线图与会场生产就绪映射**：[docs/architecture/v06-issue-roadmap.md](docs/architecture/v06-issue-roadmap.md)（v0.6.0）、[docs/architecture/v03-issue-roadmap.md](docs/architecture/v03-issue-roadmap.md)（v0.3/v0.4）
-- **端到端实测验收报告（`ego-lite` + `cua-driver`）**：[docs/eval/cua-test-report-v06.md](docs/eval/cua-test-report-v06.md)（v0.6.0）、[docs/eval/cua-test-report-v05.md](docs/eval/cua-test-report-v05.md)（v0.5.0）、[docs/eval/cua-test-report-v04.md](docs/eval/cua-test-report-v04.md)（v0.4.x）、[docs/eval/cua-test-report-v03.md](docs/eval/cua-test-report-v03.md)
-- **代码级审计基线清单、说明与 MIT 源码审计（Issue #7 + v0.5/v0.6 解耦瘦身记录）**：[docs/architecture/audit-baseline-manifest.json](docs/architecture/audit-baseline-manifest.json)、[docs/architecture/mit-code-audit-report.md](docs/architecture/mit-code-audit-report.md)、[docs/architecture/code-audit-baseline.md](docs/architecture/code-audit-baseline.md)
+- **Issue 路线图与版本演进映射**：[docs/architecture/v10-release-roadmap.md](docs/architecture/v10-release-roadmap.md)（v1.0.0）、[docs/architecture/v06-issue-roadmap.md](docs/architecture/v06-issue-roadmap.md)（v0.6.0）、[docs/architecture/v03-issue-roadmap.md](docs/architecture/v03-issue-roadmap.md)（v0.3/v0.4）
+- **端到端实测验收报告（`ego-lite` + `cua-driver`）**：[docs/eval/cua-test-report-v10.md](docs/eval/cua-test-report-v10.md)（v1.0.0）、[docs/eval/cua-test-report-v06.md](docs/eval/cua-test-report-v06.md)（v0.6.0）、[docs/eval/cua-test-report-v05.md](docs/eval/cua-test-report-v05.md)（v0.5.0）、[docs/eval/cua-test-report-v04.md](docs/eval/cua-test-report-v04.md)（v0.4.x）、[docs/eval/cua-test-report-v03.md](docs/eval/cua-test-report-v03.md)
+- **代码级审计基线清单、说明与 MIT 源码审计（Issue #7 + v0.5/v0.6/v1.0 演进记录）**：[docs/architecture/audit-baseline-manifest.json](docs/architecture/audit-baseline-manifest.json)、[docs/architecture/mit-code-audit-report.md](docs/architecture/mit-code-audit-report.md)、[docs/architecture/code-audit-baseline.md](docs/architecture/code-audit-baseline.md)
 - **多 Worktree 进度审计与标杆研究**：[docs/architecture/progress-audit.md](docs/architecture/progress-audit.md)、[docs/architecture/github-benchmark.md](docs/architecture/github-benchmark.md)
 
 | Issue | 优先级 / 状态 | 当前进展与说明 |
 |---|---|---|
-| **#1** `我的写作产品经理` | 总体愿景 / **已完成（CLOSED）** | 已演进至 `v0.6.0` 会场生产级交付：Axiom-1 17 模块零回环 DAG、5 角色 + 6 阶段审校放行闸门、「先内后外」内部语料检索、四段式 `pm-report`、项目 CRUD + 实时讲速、质量评分（`96.5/100`）与硬红线、Marp + 单文件放映器 + 打印讲义 + U 盘 ZIP 全量打包、多版本对比及 8 项 `doctor` 自检。 |
-| **#7** `[P0] 补齐代码级审计的目标仓库、PR 与基线` | **P0** / **已完成（CLOSED · 4/4 READY + Axiom-1 零回环）** | 落地 [audit-baseline-manifest.json](docs/architecture/audit-baseline-manifest.json)、[mit-code-audit-report.md](docs/architecture/mit-code-audit-report.md)（AST 源码审计 + v0.5 `C-1`/`C-2` 零回环闭环 + v0.6 `C-3` 模块瘦身）、`tests/test_architecture_axioms.py` 永久架构守卫，以及 `tools/audit_code_baseline.py`（4/4 验收标准 READY）。 |
-| **#9** `[P1] 建立可复核的来源清单并校验关键主张` | **P1** / **已完成（CLOSED · 13/13 · 4/4 READY）** | `sources.yaml` 全部 13/13 条活跃来源核验闭环，49 处双向 `<!-- source_id: ... -->` 锚点覆盖 5 份核心文稿，`tools/check_sources.py --strict` 退出码 `0`（`issue_9_ready: true`，0 悬空引用、0 `/Users/` 泄露），并在 v0.6.0 打印版讲义中自动编译为编号尾注。 |
-| **#11** `[P1] 为三类现场演示补齐版本化演练与降级证据` | **P1** / **OPEN（软件与验收单就绪 · 待教室真机投屏录屏）** | 三类演示已交付零 CDN 离线备用页（`/fallback/*`）、A4 应急速查卡（`/fallback/flow-cards.html`）、6/6 SHA-256 脱敏截图、`--check-drift` 实时漂移巡检（`CLEAN`，5/5）；v0.6.0 新增 `live_hardware` 真机分级登记、`artifact_path` 证据挂载、误录删除与 `rehearsal-certificate.md` 验收单一键导出；诚实保留 `OPEN` 待教室现场 WPS/豆包全屏投屏录屏补录后签收。 |
-| **#12–#15** `v0.3 可用性四切片` | **P0/P1** / **已完成（CLOSED）** | UI 修复与质量/Marp 可视化（#12）、项目 CRUD + 实时讲速（#13）、演练日志 + 来源叠层（#14）、`doctor` + `start_studio.sh`（#15）持续通过 142/142 回归。 |
-| **#16** `[P1] U 盘离线全量交付包 (ZIP) 与自动尾注打印版讲义` | **P1** / **已完成（CLOSED · v0.6.0）** | 交付 `export --format handout\|zip`、`/api/export/handout-html`、`/api/export/zip` 与 Web 导出按钮；打印讲义 `0` CDN 泄露且自动编译尾注，ZIP 包通过 `testzip()` 无损校验且含全量 `offline-fallback/` 素材。 |
-| **#17** `[P1] 多版本讲稿差异对比器` | **P1** / **已完成（CLOSED · v0.6.0）** | 新增纯标准库叶子模块 `manuscript_diff.py` 与 `/api/manuscripts/compare`，Web Studio「成稿浏览」支持标准版 vs 重庆赛课版及任意变体互换对比（相似度 %、字数/时长 Delta 与着色 Diff Hunks）。 |
-| **#18** `[P1] 演练分级实测日志、验收单导出与 audit_engine 拆分 (C-3)` | **P1** / **已完成（CLOSED · v0.6.0）** | 抽离 `rehearsal_service.py`（`audit_engine.py` 从 `2,193` 行降至 `1,553` 行，维持 `17` 模块 `0` AST Cycles），上线 `rehearsal_mode` 分级、`artifact_path`、`DELETE /api/rehearsal/logs/<id>` 与 `/api/rehearsal/certificate` 验收单导出。 |
+| **#1** `我的写作产品经理` | 总体愿景 / **已完成（CLOSED）** | 已演进至 `v1.0.0` 全角色闭环交付：Axiom-1 20 模块零回环 DAG、5 大专职写作角色全员运行时落地、6 阶段审校放行闸门、「先内后外」内部语料检索、四段式 `pm-report`、项目 CRUD + 实时讲速、质量评分（`96.5/100`）与硬红线、Marp/放映器/打印讲义/U 盘 ZIP 全量打包、多版本对比、`verify-all` 与 `⌘K` 全局命令面板。 |
+| **#7** `[P0] 补齐代码级审计的目标仓库、PR 与基线` | **P0** / **已完成（CLOSED · 4/4 READY + Axiom-1 零回环）** | 落地 [audit-baseline-manifest.json](docs/architecture/audit-baseline-manifest.json)、[mit-code-audit-report.md](docs/architecture/mit-code-audit-report.md)（AST 源码审计 + v0.5/v0.6/v1.0 零回环演进记录）、`tests/test_architecture_axioms.py` 永久架构守卫，以及 `tools/audit_code_baseline.py`（4/4 验收标准 READY）。 |
+| **#9** `[P1] 建立可复核的来源清单并校验关键主张` | **P1** / **已完成（CLOSED · 13/13 · 4/4 READY）** | `sources.yaml` 全部 13/13 条活跃来源核验闭环，49 处双向 `<!-- source_id: ... -->` 锚点覆盖 5 份核心文稿，`tools/check_sources.py --strict` 退出码 `0`（`issue_9_ready: true`，0 悬空引用、0 `/Users/` 泄露），并与 Role 4 故事库及打印讲义尾注联动。 |
+| **#11** `[P1] 为三类现场演示补齐版本化演练与降级证据` | **P1** / **OPEN（自动化跑批 4/4 通过 · 待教室真机投屏录屏）** | 三类演示已交付零 CDN 离线备用页（`/fallback/*`）、A4 应急速查卡、6/6 SHA-256 脱敏截图、`--check-drift` 实时漂移巡检（`CLEAN`，5/5）、演练验收单导出及 v1.0.0 `tools/run_rehearsal_drill.py` 自动化演练跑批（`4/4` 自动化指标 PASS）；诚实保留 `OPEN` 待教室现场 WPS/豆包全屏投屏录屏补录后签收。 |
+| **#12–#15** `v0.3 可用性四切片` | **P0/P1** / **已完成（CLOSED）** | UI 修复与质量/Marp 可视化（#12）、项目 CRUD + 实时讲速（#13）、演练日志 + 来源叠层（#14）、`doctor` + `start_studio.sh`（#15）持续通过 159/159 回归。 |
+| **#16–#18** `v0.6 会场生产三切片` | **P1** / **已完成（CLOSED · v0.6.0）** | U 盘离线 ZIP 全量包与自动尾注打印讲义（#16）、多版本讲稿差异对比器（#17）、演练日志 v2 / 验收单导出与 `rehearsal_service.py` 模块化瘦身（#18）。 |
+| **#19** `[P1] 落地 Role 4 故事与实证素材库` | **P1** / **已完成（CLOSED · v1.0.0）** | 交付 `story_bank.py`、`/api/stories` CRUD、4 张内置史料/教学素材卡、来源溯源联动及 Web 端一键插入写作草稿。 |
+| **#20** `[P1] 落地 Role 5 文本大师双语体实时体检器` | **P1** / **已完成（CLOSED · v1.0.0）** | 交付 `text_master_linter.py`、`report_paper lint` CLI 与 `POST /api/tools/lint-text`，覆盖讲台口语与学术论文双语体 AI 腔、长句呼吸感与改写建议。 |
+| **#21** `[P1] 平台全量验收总控 (verify-all)、三案例自动化演练跑批与全局命令面板 (⌘K)` | **P1** / **已完成（CLOSED · v1.0.0）** | 交付 `verify_all.py`（8/8 闸门 PASS）、`tools/run_rehearsal_drill.py`（4/4 自动化演练 PASS）与 `web/modules/v10-workbench.js` 全局 `⌘K` 命令面板。 |

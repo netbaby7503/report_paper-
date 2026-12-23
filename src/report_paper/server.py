@@ -53,6 +53,9 @@ from report_paper.storage import (
     load_source_verifications,
     save_source_verification,
 )
+from report_paper.story_bank import create_story, delete_story, list_stories
+from report_paper.text_master_linter import lint_text
+from report_paper.verify_all import run_verify_all
 
 MAX_POST_BODY_BYTES = 1_048_576  # 1 MiB
 
@@ -102,6 +105,8 @@ FALLBACK_INDEX_HTML = """<!doctype html>
       <li><a href="/api/export/handout-html">/api/export/handout-html</a></li>
       <li><a href="/api/export/zip">/api/export/zip</a></li>
       <li><a href="/api/rehearsal/certificate">/api/rehearsal/certificate</a></li>
+      <li><a href="/api/stories">/api/stories</a></li>
+      <li><a href="/api/verify-all">/api/verify-all</a></li>
     </ul>
   </main>
 </body>
@@ -235,6 +240,32 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._send_json(result, status=HTTPStatus.OK)
             return
 
+        if raw_path == "/api/tools/lint-text":
+            try:
+                payload = self._read_json_body()
+                raw_text = payload.get("text")
+                raw_mode = payload.get("mode")
+                mode = "lecture_spoken" if raw_mode is None else raw_mode
+                result = lint_text(raw_text, mode=mode)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return
+            self._send_json(result, status=HTTPStatus.OK)
+            return
+
+        if raw_path == "/api/stories":
+            try:
+                payload = self._read_json_body()
+                story = create_story(self.server.repo_root, payload)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return
+            except Exception as exc:  # pragma: no cover - defensive guard
+                self._send_json({"error": f"Internal error: {exc}"}, status=HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+            self._send_json({"status": "created", "story": story}, status=HTTPStatus.CREATED)
+            return
+
         if raw_path == "/api/rehearsal/logs":
             try:
                 payload = self._read_json_body()
@@ -295,6 +326,26 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         raw_path = parsed.path
 
+        if raw_path.startswith("/api/stories/"):
+            encoded_id = raw_path[len("/api/stories/") :]
+            story_id = unquote(encoded_id)
+            if not is_safe_identifier(story_id):
+                self._send_json({"error": "Invalid story identifier"}, status=HTTPStatus.BAD_REQUEST)
+                return
+            try:
+                deleted, total = delete_story(self.server.repo_root, story_id)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return
+            if not deleted:
+                self._send_json({"error": f"Story not found: {story_id}"}, status=HTTPStatus.NOT_FOUND)
+                return
+            self._send_json(
+                {"status": "deleted", "id": story_id, "total": total},
+                status=HTTPStatus.OK,
+            )
+            return
+
         if raw_path.startswith("/api/projects/"):
             encoded_id = raw_path[len("/api/projects/") :]
             project_id = unquote(encoded_id)
@@ -338,6 +389,26 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 return
             self._send_json(
                 {"status": "deleted", "id": log_id, "total_logs": total_logs},
+                status=HTTPStatus.OK,
+            )
+            return
+
+        if raw_path.startswith("/api/stories/"):
+            encoded_id = raw_path[len("/api/stories/") :]
+            story_id = unquote(encoded_id)
+            if not is_safe_identifier(story_id):
+                self._send_json({"error": "Invalid story identifier"}, status=HTTPStatus.BAD_REQUEST)
+                return
+            try:
+                deleted, total = delete_story(self.server.repo_root, story_id)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return
+            if not deleted:
+                self._send_json({"error": f"Story not found: {story_id}"}, status=HTTPStatus.NOT_FOUND)
+                return
+            self._send_json(
+                {"status": "deleted", "id": story_id, "total": total},
                 status=HTTPStatus.OK,
             )
             return
@@ -457,6 +528,16 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._send_json(build_pm_report(root))
             return
 
+        if raw_path == "/api/verify-all":
+            self._send_json(run_verify_all(root))
+            return
+
+        if raw_path == "/api/stories":
+            q_val = (query.get("q") or [""])[0]
+            tag_val = (query.get("tag") or [""])[0]
+            self._send_json(list_stories(root, q=q_val, tag=tag_val))
+            return
+
         if raw_path == "/api/corpus/search":
             q_val = (query.get("q") or [""])[0]
             limit_raw = (query.get("limit") or [None])[0]
@@ -511,6 +592,26 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
         if raw_path == "/api/projects":
             self._send_json({"projects": list_projects(root)})
+            return
+
+        if raw_path.startswith("/api/stories/"):
+            encoded_id = raw_path[len("/api/stories/") :]
+            story_id = unquote(encoded_id)
+            if not is_safe_identifier(story_id):
+                self._send_json({"error": "Invalid story identifier"}, status=HTTPStatus.BAD_REQUEST)
+                return
+            try:
+                deleted, total = delete_story(self.server.repo_root, story_id)
+            except ValueError as exc:
+                self._send_json({"error": str(exc)}, status=HTTPStatus.BAD_REQUEST)
+                return
+            if not deleted:
+                self._send_json({"error": f"Story not found: {story_id}"}, status=HTTPStatus.NOT_FOUND)
+                return
+            self._send_json(
+                {"status": "deleted", "id": story_id, "total": total},
+                status=HTTPStatus.OK,
+            )
             return
 
         if raw_path.startswith("/api/projects/"):
@@ -830,9 +931,9 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._send_json({"error": "Invalid static file path"}, status=HTTPStatus.BAD_REQUEST)
             return
 
-        # Explicitly reject raw traversal segments before resolution.
+        # Explicitly reject raw traversal or hidden segments before resolution.
         parts = [part for part in decoded_path.split("/") if part]
-        if any(part == ".." for part in parts):
+        if any(part == ".." or part.startswith(".") for part in parts):
             self._send_json({"error": "Path traversal is not allowed"}, status=HTTPStatus.FORBIDDEN)
             return
 

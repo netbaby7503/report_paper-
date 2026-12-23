@@ -88,5 +88,243 @@
       "last_rehearsed_at": "2026-12-22",
       "operator": "自动化演练代理 (ego-lite + cua-driver + node --test 预检)"
     }
-  ]
+  ],
+  "latest_automated_drill": {
+    "drill_schema_version": 1,
+    "drill_date": "2026-12-23",
+    "baseline_commit": "d63791e3fc475d759b70946f66694931cc276cfa",
+    "overall_automated_status": "WARN",
+    "total_elapsed_ms": 9042,
+    "cases": [
+      {
+        "id": "case-1-lsflow-gate",
+        "name": "lsflow.net 备课流程",
+        "status": "PASS",
+        "elapsed_ms": 971,
+        "offline_fallback_ready": true,
+        "hardware_video_status": "pending_live_classroom_recording",
+        "checks": [
+          {
+            "id": "offline_assets_check",
+            "status": "PASS",
+            "elapsed_ms": 1,
+            "detail": "HTML deck and 2/2 PNG screenshots present and non-empty",
+            "files": {
+              "lsflow-fallback.html": {
+                "exists": true,
+                "bytes": 34853
+              },
+              "screenshots/case1-lsflow-live.png": {
+                "exists": true,
+                "bytes": 193826,
+                "valid_png": true
+              },
+              "screenshots/case1-lsflow-fallback-gate.png": {
+                "exists": true,
+                "bytes": 230262,
+                "valid_png": true
+              }
+            }
+          },
+          {
+            "id": "live_http_reachability",
+            "status": "PASS",
+            "elapsed_ms": 935,
+            "target_url": "https://lsflow.net",
+            "http_status": 200,
+            "reachable": true,
+            "detail": "Public entry https://lsflow.net reachable (HTTP 200 via HEAD, 935 ms, no login)"
+          },
+          {
+            "id": "sibling_repo_gate_files",
+            "status": "PASS",
+            "elapsed_ms": 35,
+            "repo_label": "lesson-plan-web-2",
+            "present": true,
+            "commit_sha": "09c6c407cfa8bef7646983a64073a574cb28aa54",
+            "pinned_sha": "09c6c407cfa8bef7646983a64073a574cb28aa54",
+            "sha_matches_pinned": true,
+            "verified_files": [
+              "worker/lib/steps.ts",
+              "worker/services/state.ts"
+            ],
+            "verified_symbols": [
+              "worker/lib/steps.ts:STEPS",
+              "worker/services/state.ts:isApproved",
+              "worker/services/state.ts:arePrerequisitesApproved",
+              "worker/services/state.ts:canConfirmStep"
+            ],
+            "detail": "Read-only verified lesson-plan-web-2 @ 09c6c40 (worker/lib/steps.ts + worker/services/state.ts, 4 gate symbols)"
+          }
+        ]
+      },
+      {
+        "id": "case-2-wps-addon-handoff",
+        "name": "WPS 互动网页课件加载项",
+        "status": "PASS",
+        "elapsed_ms": 5478,
+        "offline_fallback_ready": true,
+        "hardware_video_status": "pending_live_classroom_recording",
+        "checks": [
+          {
+            "id": "offline_assets_check",
+            "status": "PASS",
+            "elapsed_ms": 1,
+            "detail": "HTML deck and 2/2 PNG screenshots present and non-empty",
+            "files": {
+              "wps-addon-fallback.html": {
+                "exists": true,
+                "bytes": 23917
+              },
+              "screenshots/case2-wps-fallback-handoff.png": {
+                "exists": true,
+                "bytes": 244665,
+                "valid_png": true
+              },
+              "screenshots/case2-wps-static-backup.png": {
+                "exists": true,
+                "bytes": 150441,
+                "valid_png": true
+              }
+            }
+          },
+          {
+            "id": "wps_app_presence",
+            "status": "PASS",
+            "elapsed_ms": 0,
+            "wps_office_detected": true,
+            "detail": "WPS Office application bundle detected on macOS host"
+          },
+          {
+            "id": "sibling_repo_node_tests",
+            "status": "PASS",
+            "elapsed_ms": 5477,
+            "repo_label": "Plug-ins",
+            "present": true,
+            "commit_sha": "0723982ba5d9266be4d794935c6c709e84e88875",
+            "pinned_sha": "0723982ba5d9266be4d794935c6c709e84e88875",
+            "sha_matches_pinned": true,
+            "tests_total": 204,
+            "tests_passed": 204,
+            "tests_failed": 0,
+            "test_duration_ms": 5298.4,
+            "detail": "Read-only Plug-ins @ 0723982: 204/204 PASS (0 fail, 5298.4 ms)"
+          }
+        ]
+      },
+      {
+        "id": "case-3-doubao-window-fallback",
+        "name": "豆包放映窗口",
+        "status": "WARN",
+        "elapsed_ms": 2476,
+        "offline_fallback_ready": true,
+        "hardware_video_status": "pending_live_classroom_recording",
+        "checks": [
+          {
+            "id": "offline_assets_check",
+            "status": "PASS",
+            "elapsed_ms": 1,
+            "detail": "HTML deck and 2/2 PNG screenshots present and non-empty",
+            "files": {
+              "doubao-window-fallback.html": {
+                "exists": true,
+                "bytes": 20872
+              },
+              "screenshots/case3-doubao-positioned.png": {
+                "exists": true,
+                "bytes": 372663,
+                "valid_png": true
+              },
+              "screenshots/case3-doubao-heartbeat-fallback.png": {
+                "exists": true,
+                "bytes": 334950,
+                "valid_png": true
+              }
+            }
+          },
+          {
+            "id": "tcc_permissions_check",
+            "status": "PASS",
+            "elapsed_ms": 44,
+            "accessibility_granted": true,
+            "screen_recording_granted": true,
+            "detail": "Accessibility=True, Screen Recording=True"
+          },
+          {
+            "id": "sibling_repo_node_tests",
+            "status": "WARN",
+            "elapsed_ms": 2431,
+            "repo_label": "doubao_plug-ins/prototype/m1-mac-native",
+            "present": true,
+            "commit_sha": "41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc",
+            "pinned_sha": "41bd9b0bc9e2b3d41eaf48180b446b8c1feefccc",
+            "sha_matches_pinned": true,
+            "tests_total": 98,
+            "tests_passed": 94,
+            "tests_failed": 4,
+            "jsdom_missing_failures": 4,
+            "non_jsdom_failures": 0,
+            "jsdom_missing_suites": [
+              "test/conversation-picker.test.cjs",
+              "test/phone.test.cjs",
+              "test/pure-mode.test.cjs",
+              "wps-addin/test/aiwindow.test.cjs"
+            ],
+            "core_logic_verified": true,
+            "test_duration_ms": 2367.6,
+            "detail": "Read-only doubao_plug-ins @ 41bd9b0: 94/98 core logic tests PASS (2367.6 ms); 4 failure(s) strictly due to uninstalled optional devDependency 'jsdom' (MODULE_NOT_FOUND)"
+          }
+        ]
+      }
+    ],
+    "offline_bundle_and_drift": {
+      "status": "PASS",
+      "elapsed_ms": 96,
+      "bundle_status": "PASS",
+      "offline_fallback_ready": 3,
+      "total_cases": 3,
+      "screenshots_verified": 6,
+      "screenshots_total": 6,
+      "flow_cards_status": "PASS",
+      "revalidation_policy_present": true,
+      "drift_status": "CLEAN",
+      "drift_checks": [
+        {
+          "id": "os_version_check",
+          "status": "PASS",
+          "detail": "macOS version matches recorded snapshot (27.2.1)"
+        },
+        {
+          "id": "tcc_permissions_check",
+          "status": "PASS",
+          "detail": "Accessibility=on and Screen Recording=on match recorded snapshot"
+        },
+        {
+          "id": "wps_presence_check",
+          "status": "PASS",
+          "detail": "WPS Office detected at /Applications/wpsoffice.app (matches recorded snapshot)"
+        },
+        {
+          "id": "evidence_age_check",
+          "status": "PASS",
+          "detail": "Evidence age 1d within max_validity_days=30 (updated_at=2026-12-22, today=2026-12-23)"
+        },
+        {
+          "id": "pinned_commit_check",
+          "status": "PASS",
+          "detail": "All 3 cases have 40-hex pinned_commit aligned with manifest (baseline=6fc2534)"
+        }
+      ],
+      "errors": []
+    },
+    "issue_11_readiness": {
+      "versioned_baselines_pinned": true,
+      "automated_logic_and_fallback_verified": true,
+      "offline_assets_and_flow_cards_verified": true,
+      "drift_revalidation_enforced": true,
+      "classroom_live_hardware_video_recorded": false,
+      "automated_criteria_passed": 4,
+      "automated_criteria_total": 4
+    }
+  }
 }

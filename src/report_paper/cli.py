@@ -20,6 +20,8 @@ from report_paper.exporter import (
 from report_paper.pipeline import generate_project
 from report_paper.pm_report import build_pm_report, format_pm_report
 from report_paper.server import create_server
+from report_paper.text_master_linter import ALLOWED_LINT_MODES, format_lint_report, lint_file
+from report_paper.verify_all import format_verify_all_report, run_verify_all
 
 
 def detect_repo_root(explicit: str | None = None) -> Path:
@@ -239,6 +241,35 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     return 0 if report["status"] in {"PASS", "WARN"} else 1
 
 
+def _cmd_lint(args: argparse.Namespace) -> int:
+    repo_root = detect_repo_root(args.repo_root)
+    candidate = Path(args.file).expanduser()
+    if not candidate.is_file():
+        alt = (repo_root / args.file).resolve()
+        if alt.is_file():
+            candidate = alt
+    try:
+        report = lint_file(candidate, mode=args.mode)
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print(format_lint_report(report))
+    return 0
+
+
+def _cmd_verify_all(args: argparse.Namespace) -> int:
+    repo_root = detect_repo_root(args.repo_root)
+    report = run_verify_all(repo_root, port=args.port)
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        print(format_verify_all_report(report))
+    return 0 if report["overall"] in {"PASS", "WARN"} else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="report_paper",
@@ -317,6 +348,24 @@ def build_parser() -> argparse.ArgumentParser:
     pm_p.add_argument("--json", action="store_true", help="以 JSON 格式输出汇报数据")
     pm_p.add_argument("--repo-root", default=None, help="仓库根目录路径（默认自动检测）")
     pm_p.set_defaults(func=_cmd_pm_report)
+
+    lint_p = subparsers.add_parser("lint", help="运行文本大师 (Role 5) 语体、AI 套话与断句节奏体检")
+    lint_p.add_argument("--file", required=True, help="待体检的讲稿或文章路径")
+    lint_p.add_argument(
+        "--mode",
+        choices=ALLOWED_LINT_MODES,
+        default="lecture_spoken",
+        help="体检模式（lecture_spoken 或 academic_paper，默认 lecture_spoken）",
+    )
+    lint_p.add_argument("--json", action="store_true", help="以 JSON 格式输出体检结果")
+    lint_p.add_argument("--repo-root", default=None, help="仓库根目录路径（默认自动检测）")
+    lint_p.set_defaults(func=_cmd_lint)
+
+    verify_p = subparsers.add_parser("verify-all", help="运行 v1.0.0 平台全链路就绪度聚合核验")
+    verify_p.add_argument("--json", action="store_true", help="以 JSON 格式输出核验结果")
+    verify_p.add_argument("--port", type=int, default=8765, help="目标本地监听端口（默认 8765）")
+    verify_p.add_argument("--repo-root", default=None, help="仓库根目录路径（默认自动检测）")
+    verify_p.set_defaults(func=_cmd_verify_all)
 
     return parser
 

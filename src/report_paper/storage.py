@@ -18,12 +18,15 @@ RESERVED_PROJECT_FILENAMES: frozenset[str] = frozenset(
     {
         "rehearsal_logs.json",
         "source_verifications.json",
+        "story_cards.json",
     }
 )
+RESERVED_PROJECT_FILES: frozenset[str] = RESERVED_PROJECT_FILENAMES
 RESERVED_PROJECT_IDS: frozenset[str] = frozenset(
     {
         "rehearsal_logs",
         "source_verifications",
+        "story_cards",
     }
 )
 

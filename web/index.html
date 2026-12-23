@@ -47,6 +47,14 @@
           <span class="nav-badge" id="badge-manuscripts">—</span>
         </button>
 
+        <button class="nav-item" type="button" data-view="stories" data-testid="nav-stories" aria-label="故事与实证库">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 4.5A1.5 1.5 0 0 1 5.5 3h9A1.5 1.5 0 0 1 16 4.5v12.5l-6-3-6 3V4.5Z" stroke-linejoin="round"/><path d="M7.5 7.2h5M7.5 10h3.5" stroke-linecap="round"/></svg>
+          </span>
+          <span class="nav-label">故事与实证库</span>
+          <span class="nav-badge" id="badge-stories" data-testid="badge-stories">—</span>
+        </button>
+
         <button class="nav-item" type="button" data-view="sources" data-testid="nav-sources" aria-label="来源溯源审计">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M10 2.5 16.5 5v4.8c0 4-2.8 6.8-6.5 7.7-3.7-.9-6.5-3.7-6.5-7.7V5L10 2.5Z"/><path d="m7.3 10.2 1.8 1.8 3.7-3.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -82,7 +90,7 @@
         </div>
         <div class="sidebar-colophon">
           <span>周老师教研写作编排系统</span>
-          <span class="mono">v0.6.0 · Local</span>
+          <span class="mono">v1.0.0 · Local</span>
         </div>
       </div>
     </aside>
@@ -102,6 +110,17 @@
         </div>
 
         <div class="topbar-right">
+          <button
+            class="btn btn-secondary btn-sm cmd-trigger-btn"
+            id="btn-open-command-palette"
+            type="button"
+            data-testid="btn-open-command-palette"
+            aria-label="打开命令面板"
+            title="打开全局命令面板 (⌘K / Ctrl+K)"
+          >
+            <span class="cmd-trigger-kbd mono">⌘K</span>
+            <span>命令面板</span>
+          </button>
           <div class="audit-pill" id="audit-pill" data-testid="audit-status-pill" title="最近一次全量品控审计状态">
             <span class="audit-pill-dot" id="audit-pill-dot"></span>
             <span id="audit-timestamp">待执行审计</span>
@@ -128,6 +147,11 @@
         <!-- View 3: Manuscripts & Time Budget -->
         <section class="view-panel" id="view-manuscripts" data-testid="view-manuscripts" aria-label="成稿阅读与预算" hidden>
           <div class="view-loading-placeholder">正在载入讲座成稿与时长预算…</div>
+        </section>
+
+        <!-- View 4: Story & Evidence Card Bank (Role 4) -->
+        <section class="view-panel view" id="view-stories" data-testid="view-stories" aria-label="故事与实证库" hidden>
+          <div class="view-loading-placeholder">正在载入故事与实证素材库…</div>
         </section>
 
         <!-- View 4: Source Provenance Audit -->
@@ -196,9 +220,43 @@
     </div>
   </div>
 
+  <!-- Global Command Palette Overlay (⌘K / Ctrl+K) -->
+  <div class="cmd-palette-overlay" id="command-palette" data-testid="command-palette" role="dialog" aria-modal="true" aria-label="全局命令面板" hidden>
+    <div class="cmd-palette-dialog">
+      <div class="cmd-palette-header">
+        <span class="cmd-palette-icon" aria-hidden="true">⌘</span>
+        <input
+          type="text"
+          class="cmd-palette-input"
+          id="command-palette-input"
+          data-testid="command-palette-input"
+          placeholder="搜索视图或操作… 例如：故事、verify-all、审计、ZIP"
+          autocomplete="off"
+          aria-label="搜索命令或视图"
+        >
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm cmd-palette-close"
+          id="btn-close-command-palette"
+          data-testid="btn-close-command-palette"
+          aria-label="关闭命令面板"
+        >
+          ESC 关闭
+        </button>
+      </div>
+      <div class="cmd-palette-list" id="command-palette-list" data-testid="command-palette-list" role="listbox" aria-label="命令列表"></div>
+      <div class="cmd-palette-footer">
+        <span><kbd class="mono">↑↓</kbd> 切换</span>
+        <span><kbd class="mono">Enter</kbd> 执行</span>
+        <span><kbd class="mono">ESC</kbd> 关闭</span>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notifications -->
   <div class="toast-container" id="toast-container" data-testid="toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <script src="/app.js"></script>
+  <script src="/modules/v10-workbench.js" defer></script>
 </body>
 </html>

@@ -9,9 +9,17 @@
     overview: { kicker: "OVERVIEW & PIPELINE", title: "总览与流水线" },
     roles: { kicker: "WRITING PM ROLES", title: "五角色技能库" },
     manuscripts: { kicker: "MANUSCRIPT & 150-MIN BUDGET", title: "成稿阅读与预算" },
+    stories: { kicker: "STORY & EVIDENCE BANK", title: "故事与实证库" },
     sources: { kicker: "PROVENANCE AUDIT", title: "来源溯源审计" },
     rehearsal: { kicker: "LIVE REHEARSAL & FALLBACK", title: "现场演练与降级" },
     studio: { kicker: "WRITING STUDIO WORKSPACE", title: "写作与小样工作室" },
+  };
+
+  const v10Hooks = {
+    renderStoriesView: null,
+    afterRenderManuscripts: null,
+    afterRenderStudio: null,
+    onViewChange: null,
   };
 
   const PIPELINE_STAGES = [
@@ -1449,6 +1457,9 @@
     if (titleEl) titleEl.textContent = meta.title;
 
     closeMobileSidebar();
+    if (typeof v10Hooks.onViewChange === "function") {
+      v10Hooks.onViewChange(viewName);
+    }
     renderActiveView();
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -1463,6 +1474,11 @@
         break;
       case "manuscripts":
         renderManuscriptsView();
+        break;
+      case "stories":
+        if (typeof v10Hooks.renderStoriesView === "function") {
+          v10Hooks.renderStoriesView();
+        }
         break;
       case "sources":
         renderSourcesView();
@@ -2741,11 +2757,22 @@
             >
               ${state.isExportingZip ? "正在打包 ZIP…" : "一键全量打包 (.zip)"}
             </button>
+            <button
+              class="btn btn-secondary btn-sm btn-lint-trigger"
+              type="button"
+              id="btn-lint-manuscript"
+              data-testid="btn-lint-manuscript"
+            >
+              文本大师体检
+            </button>
             <button class="btn btn-primary btn-sm" type="button" id="btn-open-teleprompter" data-testid="btn-teleprompter" ${!rendered ? "disabled" : ""}>
               提词器模式 (Teleprompter)
             </button>
           </div>
         </div>
+
+        <!-- Text-Master Live Linter Host (Role 5) -->
+        <div id="manuscript-lint-host" class="text-lint-host"></div>
 
         <!-- Multi-Version Manuscript Diff Comparator Panel -->
         ${state.compareOpen ? renderManuscriptComparePanel() : ""}
@@ -2834,6 +2861,10 @@
         openTeleprompter(selectedMeta.title, rendered);
       }
     });
+
+    if (typeof v10Hooks.afterRenderManuscripts === "function") {
+      v10Hooks.afterRenderManuscripts(selectedMeta, cached);
+    }
   }
 
   function ensureCompareDefaults() {
@@ -5822,6 +5853,23 @@
           </div>
 
           <div class="editor-actions">
+            <select
+              class="form-select lint-mode-select"
+              id="select-lint-mode"
+              data-testid="select-lint-mode"
+              aria-label="文本大师体检语体模式"
+            >
+              <option value="lecture_spoken">讲台口播 (lecture_spoken)</option>
+              <option value="academic_paper">学术论文 (academic_paper)</option>
+            </select>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm btn-lint-trigger"
+              id="btn-run-text-lint"
+              data-testid="btn-run-text-lint"
+            >
+              文本大师体检
+            </button>
             <button
               type="button"
               class="btn btn-primary btn-sm"
@@ -5887,6 +5935,9 @@
           aria-label="项目文稿 Markdown 精修编辑器"
           placeholder="在此直接精修讲座蓝图与口播草稿，实时估算讲演时长…"
         >${escapeHtml(state.editorDraft)}</textarea>
+
+        <!-- Text-Master Live Linter Host (Role 5) -->
+        <div id="studio-lint-host" class="text-lint-host"></div>
       </div>
     `;
   }
@@ -6325,6 +6376,10 @@
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast(`已导出「${safeFilename}.md」完整包。`, "success");
     });
+
+    if (typeof v10Hooks.afterRenderStudio === "function") {
+      v10Hooks.afterRenderStudio(state.currentBlueprint);
+    }
   }
 
   async function generateProjectBlueprint() {
@@ -6473,6 +6528,31 @@
       }
     });
   }
+
+  window.ReportPaperStudio = {
+    version: "1.0.0",
+    state,
+    hooks: v10Hooks,
+    escapeHtml,
+    formatTimestamp,
+    showToast,
+    apiGet,
+    apiPost,
+    apiPut,
+    apiDelete,
+    switchView,
+    runFullAudit,
+    exportDeliveryZipBundle,
+    renderStudioView,
+    renderManuscriptsView,
+    syncEditorWithProject,
+    scheduleLiveTimeEstimate,
+    requestLiveTimeEstimate,
+    normalizeSingleProject,
+    normalizeProjects,
+    loadManuscriptDetail,
+    updateSidebarBadges,
+  };
 
   document.addEventListener("DOMContentLoaded", () => {
     bindGlobalEvents();
